@@ -50,6 +50,7 @@ class Engine:
             budget = (slot_ms - DEADLINE_MARGIN_MS - max(server_ms, now_ms())) / 1000
             if budget < 10:
                 raise ValueError("Too late to research this fixed window")
+            self.store.prepare_coin(run_id, server_ms)
             forecast, usage, duration = run_codex(
                 self.data_dir / "runs" / run_id,
                 datetime.now(timezone.utc).isoformat(),
@@ -78,21 +79,41 @@ class Engine:
 
     def settle_due(self):
         self.store.activate_ready()
-        for row in self.store.pending():
-            if row["status"] == "ready":
-                continue
-            try:
-                # Preserve the source selected when this prediction was created.
+        quotes = {}
+
+        def reference(row, timestamp):
+            key = (row["source"], row["symbol"], timestamp)
+            if key not in quotes:
                 market = self.market if row["source"] == self.market.base_url else Binance(row["source"])
-                current = now_ms()
-                if row["start_price"] is None and current >= row["start_ms"] + 1_000:
-                    self.store.record_start(row["id"], market.price_at(row["start_ms"], row["symbol"]))
-                if current >= row["due_ms"] + 1_000:
-                    self.store.settle(row["id"], market.price_at(row["due_ms"], row["symbol"]))
-                    LOG.info("Settled: %s", row["id"])
-            except Exception as exc:
-                self.store.settlement_error(row["id"], str(exc))
-                LOG.warning("Settlement will retry for %s: %s", row["id"], exc)
+                try:
+                    quotes[key] = market.price_at(timestamp, row["symbol"])
+                except Exception as exc:
+                    quotes[key] = exc
+            if isinstance(quotes[key], Exception):
+                raise quotes[key]
+            return quotes[key]
+
+        # Both methods use identical source candles. A failed model run does not
+        # cancel the independent coin baseline or remove it from its own totals.
+        groups = (
+            (self.store.pending(), self.store.record_start, self.store.settle, self.store.settlement_error, "prediction"),
+            (self.store.coin_rows(pending_only=True), self.store.record_coin_start,
+             self.store.settle_coin, self.store.coin_settlement_error, "coin flip"),
+        )
+        for rows, record_start, settle, record_error, label in groups:
+            for row in rows:
+                if row["status"] == "ready":
+                    continue
+                try:
+                    current = now_ms()
+                    if row["start_price"] is None and current >= row["start_ms"] + 1_000:
+                        record_start(row["id"], reference(row, row["start_ms"]))
+                    if current >= row["due_ms"] + 1_000:
+                        settle(row["id"], reference(row, row["due_ms"]))
+                        LOG.info("Settled %s: %s", label, row["id"])
+                except Exception as exc:
+                    record_error(row["id"], str(exc))
+                    LOG.warning("Settlement will retry for %s %s: %s", label, row["id"], exc)
 
     def run(self, stop=None):
         stop = stop or threading.Event()

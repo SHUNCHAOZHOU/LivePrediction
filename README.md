@@ -32,7 +32,7 @@ python3 -m liveprediction stats
 python3 -m unittest discover -s tests -v
 ```
 
-浏览器刷新回归检查位于 `tests/dashboard_refresh.cjs`，需要 Playwright 和 Chromium；安装到 `.tools/browser` 后可运行 `NODE_PATH=.tools/browser/node_modules node tests/dashboard_refresh.cjs`。覆盖旧快照恢复、缺失窗口、到期结果、接口限流、断网回退及回到最新记录。
+浏览器刷新回归检查位于 `tests/dashboard_refresh.cjs`，需要 Playwright 和 Chromium；安装到 `.tools/browser` 后可运行 `NODE_PATH=.tools/browser/node_modules node tests/dashboard_refresh.cjs`。覆盖旧快照恢复、缺失窗口、模型及硬币到期结果、接口限流、断网回退、回到最新记录、分币基线比较、未来答案隐藏及历史空缺。
 
 支持 `--data-dir`、`--binance-url`、`--model`、`--codex-bin`、`--timeout` 全局参数，放在子命令前。例如 `python3 -m liveprediction --timeout 240 once`。对应环境变量为 `LIVEPREDICTION_DATA_DIR`、`BINANCE_BASE_URL`、`CODEX_MODEL`、`CODEX_BIN`。模型优先级为 `--model`、`CODEX_MODEL`、项目默认值 `gpt-6.3-astra`，不再随个人 Codex 默认模型变化。每条历史记录保留实际使用的模型；比较不同模型效果时应按模型分组。
 
@@ -49,6 +49,14 @@ python3 -m unittest discover -s tests -v
 7. 失败记录保留；价格接口失败时维持待结算并重试。停机期间没有运行的预测不会事后补做，也不包含在“已尝试任务”的成功率分母内。
 
 所有数据库时间使用 UTC 毫秒，网页使用英文界面，表格与状态时间显示为 Asia/Shanghai（UTC+8）。后续预测的判断依据、反向证据、新闻检查和来源摘要均以英文生成。既有 15 分钟预测通过匹配原始内容的 SHA-256 提供英文展示译文，并标注为翻译；数据库中的原文、预测方向、概率、来源 URL 和核验结果保持不变。设置不允许的行情源、系统时钟明显偏离币安或数据格式异常时，停止该轮并记录原因。
+
+## 随机抛硬币基线
+
+每个币种、每个新窗口独立调用一次 `secrets.randbits(1)`，以各 50% 的概率选择涨或跌。通过时钟和启动时间检查后、调用 Codex 前生成，至少提前 5 秒锁定；窗口开始后才公开。结果写入独立的 `coin_flips` 表，数据库禁止修改方向、时间、已核验结果及删除记录，重启不会重抽。不调用模型，不额外消耗模型 token。
+
+基线与 Codex 使用相同币安交易对、15 分钟窗口和两端 1 秒 K 线开盘价核验；持平单列并排除在准确率之外。硬币已锁定后，即使 Codex 超时或失败，仍按原定窗口核验。价格暂时不可用时自动重试。上线前的历史窗口不补抽，也不修改已有预测。
+
+英文看板按 BTC、ETH、SOL、DOGE 分别显示实际硬币准确率、正确数/有效样本、待核验及持平数量；历史行显示硬币方向和结果。另显示 **Same scored windows** 对比，仅使用 Codex 和硬币双方均已核验且非持平的相同窗口，避免把 Codex 较长的历史样本直接与新基线比较。硬币的理论期望准确率为 50%，实际小样本准确率可以高于或低于 50%；尚无有效样本时显示 `—`。
 
 ## 数据与看板
 

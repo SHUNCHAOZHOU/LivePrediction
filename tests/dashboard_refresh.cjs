@@ -23,6 +23,9 @@ function rows(start, settled = false) {
     issued_ms: start, status: settled ? 'settled' : 'pending', forecast,
     start_price: '100', end_price: settled ? '101' : null, correct: settled ? 1 : null,
     return_pct: settled ? 1 : null, settled_ms: settled ? start + 901000 : null, error: null,
+    coin_flip: {direction: 'down', status: settled ? 'settled' : 'pending', created_ms: start - 180000,
+      issued_ms: start, start_price: '100', end_price: settled ? '101' : null,
+      correct: settled ? 0 : null, error: null},
   }));
 }
 
@@ -30,9 +33,17 @@ function snapshot(predictions, generatedAt) {
   const by_symbol = Object.fromEntries(symbols.map(symbol => {
     const own = predictions.filter(r => r.symbol === symbol);
     const scored = own.filter(r => r.status === 'settled').length;
+    const coins = own.filter(r => r.coin_flip);
+    const coinScored = coins.filter(r => r.coin_flip.status === 'settled');
+    const paired = coinScored.filter(r => r.status === 'settled');
     return [symbol, {total: own.length, scored, correct: scored, accuracy: scored ? 1 : null,
       always_up_accuracy: scored ? 1 : null, brier_score: scored ? 0.16 : null,
-      pending: own.length - scored, failed: 0, ties: 0, wilson_95: null}];
+      pending: own.length - scored, failed: 0, ties: 0, wilson_95: null,
+      coin_flip: {total: coins.length, scored: coinScored.length, correct: 0,
+        accuracy: coinScored.length ? 0 : null, pending: coins.length - coinScored.length, ties: 0,
+        first_window_ms: coins.length ? Math.min(...coins.map(r => r.start_ms)) : null,
+        paired_scored: paired.length, paired_coin_correct: 0, paired_codex_correct: paired.length,
+        paired_coin_accuracy: paired.length ? 0 : null, paired_codex_accuracy: paired.length ? 1 : null}}];
   }));
   return {generated_at_ms: generatedAt, stats: {horizon_minutes: 15, by_symbol}, predictions};
 }
@@ -42,7 +53,7 @@ const fresh = snapshot([...rows(boundary), ...rows(boundary - 900000, true)], bo
 const cors = {'access-control-allow-origin': '*'};
 
 async function scenario(browser, initial = {}) {
-  const state = {branch: old, limited: false, offline: false, apiCalls: 0, ...initial};
+  const state = {branch: old, revision: fresh, limited: false, offline: false, apiCalls: 0, ...initial};
   const page = await browser.newPage({viewport: {width: 390, height: 844}});
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -64,7 +75,7 @@ async function scenario(browser, initial = {}) {
       : route.fulfill({json: {object: {sha}}, headers: cors});
   });
   await page.route(`https://raw.githubusercontent.com/owner/repo/${sha}/snapshot.json`, route =>
-    route.fulfill({json: fresh, headers: cors}));
+    route.fulfill({json: state.revision, headers: cors}));
   await page.goto('https://dashboard.test/');
   await page.waitForFunction(() => !document.querySelector('#refresh-data').disabled);
   return {page, state, errors};
@@ -81,6 +92,11 @@ async function assertCurrent(page) {
     const first = await page.locator('#history tr').first().innerText();
     assert.ok(first.includes('Awaiting result'));
     assert.ok((await page.locator('#history tr').last().innerText()).includes('Correct'));
+    assert.equal(await page.locator('#history tr').last().locator('td').nth(8).innerText(), 'Down');
+    assert.equal(await page.locator('#history tr').last().locator('td').nth(9).innerText(), 'Incorrect');
+    assert.equal(await page.locator('#coin-title').innerText(), symbol.replace('USDT', '') + ' · Coin-flip baseline');
+    assert.equal(await page.locator('#coin-accuracy').innerText(), '0.0%');
+    assert.equal(await page.locator('#coin-paired').innerText(), 'Same 1 scored window: Codex 100.0% (1/1) · Coin flip 0.0% (0/1).');
   }
 }
 
@@ -134,7 +150,40 @@ async function assertCurrent(page) {
     assert.equal(d.state.apiCalls, 1);
     assert.deepEqual(d.errors, []);
     await d.page.close();
-    console.log('Passed: missing-window recovery, overdue result recovery, no stale rollback, latest-view navigation, rate-limit backoff, network fallback and mobile layout.');
+
+    // Coin settlement can lag while all model results are already current.
+    const staleCoins = [...rows(boundary), ...rows(boundary - 900000, true)];
+    for (const row of staleCoins.filter(r => r.status === 'settled')) {
+      row.coin_flip.status = 'pending'; row.coin_flip.correct = null;
+    }
+    const e = await scenario(browser, {branch: snapshot(staleCoins, boundary + 1000)});
+    await assertCurrent(e.page);
+    assert.equal(e.state.apiCalls, 1);
+    assert.deepEqual(e.errors, []);
+    await e.page.close();
+
+    // Historical windows have no synthetic coin result; future draws stay hidden.
+    const unscoredCoins = [...rows(boundary + 900000), ...rows(boundary)];
+    for (const row of unscoredCoins) {
+      if (row.start_ms === boundary) row.coin_flip = null;
+      else {
+        row.status = 'ready'; row.forecast = null; row.issued_ms = null;
+        row.coin_flip.status = 'ready'; row.coin_flip.direction = null;
+        row.coin_flip.issued_ms = null;
+      }
+    }
+    const f = await scenario(browser, {branch: snapshot(unscoredCoins, boundary + 15000)});
+    assert.equal(f.state.apiCalls, 0);
+    assert.equal(await f.page.locator('#coin-accuracy').innerText(), '—');
+    assert.equal(await f.page.locator('#coin-score').innerText(), '0 / 0');
+    assert.equal(await f.page.locator('#coin-status').innerText(), 'Pending 1 · Flat 0');
+    assert.equal(await f.page.locator('#history tr').first().locator('td').nth(8).innerText(), '—');
+    assert.equal(await f.page.locator('#history tr').first().locator('td').nth(9).innerText(), 'Scheduled');
+    assert.equal(await f.page.locator('#history tr').last().locator('td').nth(9).innerText(), '—');
+    assert.ok((await f.page.locator('#detail').innerText()).includes('The coin flip is locked and will be revealed'));
+    assert.deepEqual(f.errors, []);
+    await f.page.close();
+    console.log('Passed: cache recovery, overdue model/coin results, no stale rollback, latest-view navigation, rate-limit backoff, network fallback, per-asset baseline comparisons, hidden future draws, historical gaps and mobile layout.');
   } finally {
     await browser.close();
   }

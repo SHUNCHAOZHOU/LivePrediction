@@ -62,8 +62,9 @@
     <button class="card" data-symbol="DOGEUSDT" aria-pressed="false"><div class="asset-name">DOGE <span>Dogecoin</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-DOGEUSDT">—</div><div class="sub" id="sample-DOGEUSDT">Awaiting scored predictions</div></button>
   </section>
   <section class="panel"><h2 id="metrics-title">BTC · 15-minute statistics</h2><div class="metrics"><span>Scored predictions <strong id="scored">0</strong></span><span>Always-up baseline <strong id="baseline">—</strong></span><span>Brier score <strong id="brier">—</strong></span><span id="interval">Awaiting scored predictions</span></div><p class="sub" id="counts">—</p><div class="sub">Select an asset above to see its history and evidence. Accuracy is calculated separately for each asset using 15-minute windows.</div></section>
+  <section class="panel"><h2 id="coin-title">BTC · Coin-flip baseline</h2><div class="metrics"><span>Coin-flip accuracy <strong id="coin-accuracy">—</strong></span><span>Correct / scored <strong id="coin-score">0 / 0</strong></span><span id="coin-status">Pending 0 · Flat 0</span></div><p id="coin-paired" class="sub">The matched comparison will appear once both forecasts have been scored.</p><p id="coin-start" class="sub">Starts with the next scheduled window. Earlier forecasts have no coin-flip result.</p><div class="sub">An independent fair coin chooses Up or Down for each asset, once per window, and is locked before the window starts. Its expected long-run accuracy is 50%; measured accuracy fluctuates. Flat outcomes are excluded. The matched comparison uses only windows scored for both Codex and the coin.</div></section>
   <section class="panel"><div class="detail-heading"><h2 id="detail-title">Latest forecast</h2><button id="show-latest" hidden>Show latest forecast</button></div><div id="detail" class="empty">No forecasts yet. Results will appear when research begins.</div></section>
-  <section class="panel"><h2 id="history-title">BTC · 15-minute forecast history</h2><div class="scroll"><table><thead><tr><th>Start · UTC+8</th><th>Verify at · UTC+8</th><th>Direction</th><th>P(up)</th><th>Start price</th><th>End price</th><th>Price change</th><th>Result</th><th>Evidence</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">No 15-minute forecasts for this asset yet.</p></section>
+  <section class="panel"><h2 id="history-title">BTC · 15-minute forecast history</h2><div class="scroll"><table><thead><tr><th>Start · UTC+8</th><th>Verify at · UTC+8</th><th>Codex</th><th>P(up)</th><th>Start price</th><th>End price</th><th>Price change</th><th>Codex result</th><th>Coin flip</th><th>Coin result</th><th>Evidence</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">No 15-minute forecasts for this asset yet.</p></section>
   <footer>Research begins 3 minutes before each window, and forecasts are locked before it starts. Late submissions are marked as failed. Outcomes use Binance 1-second candle opening prices at both boundaries. Flat outcomes are excluded from accuracy and Brier scores; failed forecasts are excluded from accuracy. Wilson 95% intervals do not adjust for correlation over time. Lower Brier scores are better; a constant 50% forecast scores 0.25. Table and status times use Asia/Shanghai (UTC+8); source timestamps retain their stated time zones. <span id="refresh-note">The page refreshes every second.</span></footer>
 </main><script>
 const $ = id => document.getElementById(id);
@@ -85,6 +86,14 @@ function showDetail(row){
   const box=$('detail');box.className='';box.replaceChildren();
   const add=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;box.append(el);return el;};
   add('p','Window: '+date(row.start_ms)+' → '+date(row.due_ms)+' · '+resultLabel(row));
+  const c=row.coin_flip;
+  if(c){
+    if(c.direction){
+      add('p','Coin flip: '+(c.direction==='up'?'Up':'Down')+' · '+resultLabel(c)+' · Locked at '+date(c.created_ms));
+      if(c.status==='settled')add('p','Coin reference prices: '+price(c.start_price)+' → '+price(c.end_price)+' USDT');
+    }else add('p','The coin flip is locked and will be revealed when this window begins.');
+    if(c.error)add('p','Coin verification will retry: '+c.error);
+  }
   if(!row.forecast){add('p',row.error || (row.status==='ready'?'This forecast is locked and will be revealed when its window begins.':'Codex is researching market data and news.'));return;}
   if(row.translated)add('p','English translation of the original forecast.');
   const f=row.forecast;
@@ -109,13 +118,24 @@ function render(){
   $('scored').textContent=s.scored;$('baseline').textContent=pct(s.always_up_accuracy);$('brier').textContent=s.brier_score==null?'—':s.brier_score.toFixed(3);
   $('interval').textContent=s.wilson_95?'95% CI '+s.wilson_95.map(pct).join(' – '):'Awaiting scored predictions';
   $('counts').textContent=`Pending ${s.pending} · Flat ${s.ties} · Failed ${s.failed} · Attempted ${s.total}`;
+  const c=s.coin_flip||{};
+  $('coin-title').textContent=coin(selectedSymbol)+' · Coin-flip baseline';
+  $('coin-accuracy').textContent=pct(c.accuracy);
+  $('coin-score').textContent=`${c.correct||0} / ${c.scored||0}`;
+  $('coin-status').textContent=`Pending ${c.pending||0} · Flat ${c.ties||0}`;
+  $('coin-paired').textContent=c.paired_scored
+    ? `Same ${c.paired_scored} scored ${c.paired_scored===1?'window':'windows'}: Codex ${pct(c.paired_codex_accuracy)} (${c.paired_codex_correct}/${c.paired_scored}) · Coin flip ${pct(c.paired_coin_accuracy)} (${c.paired_coin_correct}/${c.paired_scored}).`
+    : 'The matched comparison will appear once both forecasts have been scored.';
+  $('coin-start').textContent=c.first_window_ms!=null
+    ? 'Baseline starts at '+date(c.first_window_ms)+' (UTC+8). Earlier forecasts have no coin-flip result.'
+    : 'Starts with the next scheduled window. Earlier forecasts have no coin-flip result.';
   const rows=windowRows();
   $('history-title').textContent=coin(selectedSymbol)+' · 15-minute forecast history';
   $('history').replaceChildren();$('empty-history').hidden=rows.length>0;
   for(const row of rows){
-    const tr=document.createElement('tr'),f=row.forecast;
-    const values=[date(row.start_ms),date(row.due_ms),f?(f.direction==='up'?'Up':'Down'):'—',f?pct(f.probability_up):'—',price(row.start_price),price(row.end_price),row.return_pct==null?'—':row.return_pct.toFixed(4)+'%',resultLabel(row)];
-    values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===2&&f)td.className=f.direction;tr.append(td);});
+    const tr=document.createElement('tr'),f=row.forecast,c=row.coin_flip;
+    const values=[date(row.start_ms),date(row.due_ms),f?(f.direction==='up'?'Up':'Down'):'—',f?pct(f.probability_up):'—',price(row.start_price),price(row.end_price),row.return_pct==null?'—':row.return_pct.toFixed(4)+'%',resultLabel(row),c?.direction?(c.direction==='up'?'Up':'Down'):'—',c?resultLabel(c):'—'];
+    values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===2&&f)td.className=f.direction;if(index===8&&c?.direction)td.className=c.direction;tr.append(td);});
     const td=document.createElement('td'),button=document.createElement('button');button.textContent='View';button.onclick=()=>{selectedId=row.id;showDetail(row);};td.append(button);tr.append(td);$('history').append(tr);
   }
   const selected=rows.find(r=>r.id===selectedId)||rows[0];
@@ -143,7 +163,9 @@ function needsLatest(value,now=Date.now()){
   if(now>=boundary+45000&&symbols.some(symbol=>!value.predictions.some(r=>
     r.symbol===symbol&&r.start_ms===boundary&&r.due_ms-r.start_ms===900000&&
     (r.status==='failed'||(r.issued_ms!=null&&r.forecast)))))return true;
-  return now-value.generated_at_ms>360000||value.predictions.some(r=>r.status==='pending'&&r.due_ms-r.start_ms===900000&&now>=r.due_ms+45000);
+  return now-value.generated_at_ms>360000||value.predictions.some(r=>r.due_ms-r.start_ms===900000&&(
+    ((r.status==='pending'||r.coin_flip?.status==='pending')&&now>=r.due_ms+45000)||
+    (r.coin_flip?.status==='ready'&&now>=r.start_ms+45000)));
 }
 async function fetchJson(url){
   const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});

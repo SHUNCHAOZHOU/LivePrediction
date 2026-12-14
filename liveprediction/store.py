@@ -6,6 +6,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from .assets import SYMBOLS, validate_symbol
+from .baseline import COIN_TABLE_SCHEMA, COIN_TRIGGERS, coin_metrics, toss_coin
 from .market import now_ms, positive_price
 from .timing import DEADLINE_MARGIN_MS, HORIZON_MS, HORIZON_MINUTES, INTERVAL_MINUTES, INTERVAL_MS
 
@@ -85,7 +86,10 @@ class Store:
                 db.execute("DROP TABLE predictions_legacy")
             for statement in INDEXES_AND_TRIGGERS:
                 db.execute(statement)
-            db.execute("PRAGMA user_version=2")
+            db.execute(COIN_TABLE_SCHEMA)
+            for statement in COIN_TRIGGERS:
+                db.execute(statement)
+            db.execute("PRAGMA user_version=3")
 
     @contextmanager
     def connect(self):
@@ -108,6 +112,29 @@ class Store:
                  slot_ms, slot_ms + HORIZON_MS if slot_ms is not None else None),
             )
             return result.rowcount == 1
+
+    def prepare_coin(self, run_id, server_ms):
+        """Toss once before the window, independently of the model's outcome."""
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM coin_flips WHERE id=?", (run_id,)).fetchone():
+                return False
+            row = db.execute("SELECT * FROM predictions WHERE id=?", (run_id,)).fetchone()
+            if row is None or row["start_ms"] is None or row["start_ms"] % INTERVAL_MS:
+                raise ValueError("Coin baseline requires a fixed clock window")
+            if row["due_ms"] - row["start_ms"] != HORIZON_MS:
+                raise ValueError("Coin baseline requires the current prediction horizon")
+            created = now_ms()
+            if max(created, server_ms) >= row["start_ms"] - DEADLINE_MARGIN_MS:
+                raise ValueError("Too late to create a coin baseline for this window")
+            db.execute(
+                "INSERT INTO coin_flips (id,symbol,source,start_ms,due_ms,created_ms,direction,status) "
+                "VALUES (?,?,?,?,?,?,?,'ready')",
+                (run_id, row["symbol"], row["source"], row["start_ms"], row["due_ms"], created, toss_coin()),
+            )
+            if now_ms() >= row["start_ms"] - DEADLINE_MARGIN_MS:
+                raise ValueError("Missed coin submission deadline")
+            return True
 
     def prepare(self, run_id, forecast, start_ms, usage, duration_seconds):
         prepared = now_ms()
@@ -136,6 +163,10 @@ class Store:
                 "WHERE status='ready' AND start_ms<=?",
                 (current, current),
             )
+            db.execute(
+                "UPDATE coin_flips SET status='pending', issued_ms=? WHERE status='ready' AND start_ms<=?",
+                (current, current),
+            )
 
     def fail(self, run_id, error):
         with self.connect() as db:
@@ -158,15 +189,21 @@ class Store:
             )]
 
     def record_start(self, run_id, quote):
+        self._record_start("predictions", run_id, quote)
+
+    def record_coin_start(self, run_id, quote):
+        self._record_start("coin_flips", run_id, quote)
+
+    def _record_start(self, table, run_id, quote):
         with self.connect() as db:
-            row = db.execute("SELECT * FROM predictions WHERE id=?", (run_id,)).fetchone()
+            row = db.execute(f"SELECT * FROM {table} WHERE id=?", (run_id,)).fetchone()
             if row is None or row["status"] != "pending":
                 return
             if int(quote["candle"][0]) != row["start_ms"]:
                 raise ValueError("Incorrect starting reference timestamp")
             positive_price(quote["price"])
             db.execute(
-                "UPDATE predictions SET start_price=?, start_candle_json=?, error=NULL "
+                f"UPDATE {table} SET start_price=?, start_candle_json=?, error=NULL "
                 "WHERE id=? AND status='pending' AND start_price IS NULL",
                 (quote["price"], json.dumps(quote), run_id),
             )
@@ -176,9 +213,20 @@ class Store:
             db.execute("UPDATE predictions SET error=? WHERE id=? AND status='pending'",
                        (str(error)[:2000], run_id))
 
-    def settle(self, run_id, quote):
+    def coin_settlement_error(self, run_id, error):
         with self.connect() as db:
-            row = db.execute("SELECT * FROM predictions WHERE id=?", (run_id,)).fetchone()
+            db.execute("UPDATE coin_flips SET error=? WHERE id=? AND status='pending'",
+                       (str(error)[:2000], run_id))
+
+    def settle(self, run_id, quote):
+        self._settle("predictions", run_id, quote)
+
+    def settle_coin(self, run_id, quote):
+        self._settle("coin_flips", run_id, quote)
+
+    def _settle(self, table, run_id, quote):
+        with self.connect() as db:
+            row = db.execute(f"SELECT * FROM {table} WHERE id=?", (run_id,)).fetchone()
             if row is None or row["status"] != "pending":
                 return
             if now_ms() < row["due_ms"] + 1000:
@@ -189,14 +237,21 @@ class Store:
                 raise ValueError("Incorrect ending reference timestamp")
             start, end = positive_price(row["start_price"]), positive_price(quote["price"])
             actual = "up" if end > start else "down" if end < start else "flat"
-            forecast = json.loads(row["forecast_json"])
-            correct = None if actual == "flat" else int(forecast["direction"] == actual)
+            direction = row["direction"] if table == "coin_flips" else json.loads(row["forecast_json"])["direction"]
+            correct = None if actual == "flat" else int(direction == actual)
             db.execute(
-                "UPDATE predictions SET status='settled', end_price=?, end_candle_json=?, "
+                f"UPDATE {table} SET status='settled', end_price=?, end_candle_json=?, "
                 "actual_direction=?, correct=?, return_pct=?, settled_ms=?, error=NULL WHERE id=?",
                 (str(end), json.dumps(quote), actual, correct,
                  float((end / start - Decimal(1)) * 100), now_ms(), run_id),
             )
+
+    def coin_rows(self, pending_only=False):
+        where = "WHERE status IN ('ready','pending')" if pending_only else ""
+        with self.connect() as db:
+            return [dict(row) for row in db.execute(
+                f"SELECT * FROM coin_flips {where} ORDER BY start_ms DESC, symbol"
+            )]
 
     def all_rows(self):
         with self.connect() as db:
@@ -216,8 +271,13 @@ class Store:
         current_horizon = [r for r in rows if r["start_ms"] is not None and r["due_ms"] is not None
                            and r["due_ms"] - r["start_ms"] == HORIZON_MS]
         report = self._metrics(current_horizon)
+        coins = [r for r in self.coin_rows() if r["due_ms"] - r["start_ms"] == HORIZON_MS]
+        report["coin_flip"] = coin_metrics(coins, current_horizon)
         report["by_symbol"] = {
-            symbol: self._metrics([r for r in current_horizon if r["symbol"] == symbol])
+            symbol: {
+                **self._metrics([r for r in current_horizon if r["symbol"] == symbol]),
+                "coin_flip": coin_metrics([r for r in coins if r["symbol"] == symbol], current_horizon),
+            }
             for symbol in SYMBOLS
         }
         report["legacy_total"] = len(rows) - len(current_horizon)
