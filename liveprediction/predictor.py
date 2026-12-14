@@ -6,12 +6,14 @@ import signal
 import subprocess
 import tempfile
 import time
-import tomllib
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
 from .timing import DEADLINE_MARGIN_MS, HORIZON_MINUTES
+
+
+DEFAULT_MODEL = "gpt-6.3-astra"
 
 
 PROMPT = f"""你是一个比特币短期方向预测研究员。现在的 UTC 时间由任务附加提供。
@@ -63,21 +65,6 @@ SCHEMA = {
     },
     "required": ["direction", "probability_up", "summary", "counterargument", "news", "sources"],
 }
-
-
-def configured_model():
-    """Pin the existing user default when available, without reading auth secrets."""
-    config_home = Path(os.environ.get("CODEX_HOME", str(Path.home() / ".codex")))
-    path = config_home / "config.toml"
-    if not path.exists():
-        return None
-    config = tomllib.loads(path.read_text(encoding="utf-8"))
-    profile = config.get("profile")
-    if profile:
-        # Let Codex resolve profile/cloud overrides; use --model for explicit experiment pinning.
-        return None
-    value = config.get("model")
-    return value if isinstance(value, str) and value else None
 
 
 def validate_forecast(value):

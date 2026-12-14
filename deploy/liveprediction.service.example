@@ -8,11 +8,12 @@ Type=simple
 WorkingDirectory=/home/zhou/project/LivePrediction
 Environment=PYTHONUNBUFFERED=1
 Environment=CODEX_BIN=/home/zhou/.local/bin/codex
+Environment=CODEX_MODEL=gpt-6.3-astra
 ExecStart=/usr/bin/python3 -m liveprediction run
 Restart=on-failure
 RestartSec=10
 TimeoutStopSec=200
-KillMode=control-group
+KillMode=mixed
 
 [Install]
 WantedBy=default.target

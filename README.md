@@ -4,6 +4,8 @@
 
 第一版使用 Python 标准库、SQLite 和 Codex CLI，无 Python 第三方依赖，不执行交易。
 
+当前默认预测模型为 **GPT-6.3 Astra**（`gpt-6.3-astra`），每轮通过 Codex CLI 显式指定。
+
 公网看板：<https://shunchaozhou.github.io/LivePrediction/>。网页由 GitHub Pages 托管，后台仍需在当前机器或另一台长期在线的 Linux 主机运行。
 
 ## 启动
@@ -30,7 +32,7 @@ python3 -m liveprediction stats
 python3 -m unittest discover -s tests -v
 ```
 
-支持 `--data-dir`、`--binance-url`、`--model`、`--codex-bin`、`--timeout` 全局参数，放在子命令前。例如 `python3 -m liveprediction --timeout 240 once`。对应环境变量为 `LIVEPREDICTION_DATA_DIR`、`BINANCE_BASE_URL`、`CODEX_MODEL`、`CODEX_BIN`。默认读取并固定现有 Codex 用户配置的模型；启用 profile 或未显式配置模型时交给 Codex 解析，并标记为配置默认值。正式实验应通过 `--model` 固定模型，变更模型/提示词时使用新的数据目录以分开比较。
+支持 `--data-dir`、`--binance-url`、`--model`、`--codex-bin`、`--timeout` 全局参数，放在子命令前。例如 `python3 -m liveprediction --timeout 240 once`。对应环境变量为 `LIVEPREDICTION_DATA_DIR`、`BINANCE_BASE_URL`、`CODEX_MODEL`、`CODEX_BIN`。模型优先级为 `--model`、`CODEX_MODEL`、项目默认值 `gpt-6.3-astra`，不再随个人 Codex 默认模型变化。每条历史记录保留实际使用的模型；比较不同模型效果时应按模型分组。
 
 默认行情源为币安官方公开数据域名 `https://data-api.binance.vision`，也支持 `https://api.binance.com`，不会自动改用其他交易所。
 
@@ -67,6 +69,8 @@ journalctl --user -u liveprediction -f
 ```
 
 服务需要可用的 Codex 登录状态或 API Key、稳定网络与时间同步。模型进程会读取现有 Codex 用户配置，保持已有认证/模型提供方设置；建议给正式部署使用独立系统用户。需要远程访问时，通过 SSH 隧道访问本地看板，例如 `ssh -L 8765:127.0.0.1:8765 your-server`。持续运行仍依赖服务器在线及用户服务生命周期设置。
+
+服务使用 `KillMode=mixed`：停止时先通知调度程序，等待当前调研结束；超过停止超时后才清理所有子进程。
 
 ## GitHub Pages
 

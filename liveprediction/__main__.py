@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 from .market import Binance, DEFAULT_BASE_URL
-from .predictor import configured_model
+from .predictor import DEFAULT_MODEL
 from .service import Engine, worker_lock
 from .store import Store
 from .timing import HORIZON_MINUTES
@@ -21,7 +21,7 @@ def main():
     parser = argparse.ArgumentParser(description="Live BTC predictions using Codex and Binance")
     parser.add_argument("--data-dir", default=os.environ.get("LIVEPREDICTION_DATA_DIR", "data"))
     parser.add_argument("--binance-url", default=os.environ.get("BINANCE_BASE_URL", DEFAULT_BASE_URL))
-    parser.add_argument("--model", default=os.environ.get("CODEX_MODEL"))
+    parser.add_argument("--model", default=os.environ.get("CODEX_MODEL") or DEFAULT_MODEL)
     parser.add_argument("--codex-bin", default=os.environ.get("CODEX_BIN", "codex"))
     parser.add_argument("--timeout", type=int, default=180)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -38,8 +38,6 @@ def main():
     serve.add_argument("--host", default="127.0.0.1")
     serve.add_argument("--port", type=int, default=8765)
     args = parser.parse_args()
-    if args.command in {"doctor", "once", "run"}:
-        args.model = args.model or configured_model()
     if args.timeout < 10 or args.timeout > 600:
         parser.error("--timeout must be between 10 and 600 seconds")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")

@@ -7,7 +7,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .market import Binance, now_ms
-from .predictor import PROMPT_VERSION, run_codex
+from .predictor import DEFAULT_MODEL, PROMPT_VERSION, run_codex
 from .timing import DEADLINE_MARGIN_MS, HORIZON_MS, INTERVAL_MINUTES, INTERVAL_MS, RESEARCH_LEAD_MS, next_window_start
 
 
@@ -34,7 +34,7 @@ class Engine:
         self.store = store
         self.data_dir = Path(data_dir).resolve()
         self.market = market or Binance()
-        self.binary, self.model, self.timeout = binary, model, timeout
+        self.binary, self.model, self.timeout = binary, model or DEFAULT_MODEL, timeout
 
     def predict(self, slot_ms=None):
         slot_ms = next_window_start(now_ms()) if slot_ms is None else slot_ms
