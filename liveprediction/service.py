@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
+from .assets import SYMBOLS, validate_symbol
 from .market import Binance, now_ms
 from .predictor import DEFAULT_MODEL, PROMPT_VERSION, run_codex
 from .timing import DEADLINE_MARGIN_MS, HORIZON_MS, INTERVAL_MINUTES, INTERVAL_MS, RESEARCH_LEAD_MS, next_window_start
@@ -36,11 +37,12 @@ class Engine:
         self.market = market or Binance()
         self.binary, self.model, self.timeout = binary, model or DEFAULT_MODEL, timeout
 
-    def predict(self, slot_ms=None):
+    def predict(self, slot_ms=None, symbol="BTCUSDT"):
+        validate_symbol(symbol)
         slot_ms = next_window_start(now_ms()) if slot_ms is None else slot_ms
-        run_id = f"slot-{slot_ms}"
+        run_id = f"slot-{slot_ms}-{symbol}"
         if not self.store.create(run_id, slot_ms, self.market.base_url,
-                                 self.model or "codex-config-default", PROMPT_VERSION):
+                                 self.model, PROMPT_VERSION, symbol):
             return None
         LOG.info("Research started: %s", run_id)
         try:
@@ -52,19 +54,27 @@ class Engine:
                 self.data_dir / "runs" / run_id,
                 datetime.now(timezone.utc).isoformat(),
                 window_start_ms=slot_ms, window_end_ms=slot_ms + HORIZON_MS,
+                symbol=symbol,
                 binary=self.binary, model=self.model, timeout=min(self.timeout, budget),
             )
             server_ms = self.market.check_clock()
             if server_ms >= slot_ms - DEADLINE_MARGIN_MS:
                 raise ValueError("Missed fixed-window deadline")
             self.store.prepare(run_id, forecast, slot_ms, usage, duration)
-            LOG.info("Prediction locked for %s to %s",
+            LOG.info("%s prediction locked for %s to %s", symbol,
                      datetime.fromtimestamp(slot_ms/1000, timezone.utc).isoformat(),
                      datetime.fromtimestamp((slot_ms + HORIZON_MS)/1000, timezone.utc).isoformat())
         except Exception as exc:
             self.store.fail(run_id, str(exc))
             LOG.error("Prediction failed: %s: %s", run_id, exc)
         return run_id
+
+    def predict_batch(self, slot_ms=None):
+        """Run one independent Codex process per asset for the same fixed window."""
+        slot_ms = next_window_start(now_ms()) if slot_ms is None else slot_ms
+        with ThreadPoolExecutor(max_workers=len(SYMBOLS), thread_name_prefix="prediction") as pool:
+            futures = [pool.submit(self.predict, slot_ms, symbol) for symbol in SYMBOLS]
+            return [future.result() for future in futures]
 
     def settle_due(self):
         self.store.activate_ready()
@@ -90,21 +100,23 @@ class Engine:
             self.store.recover()
             current = now_ms()
             next_slot = next_window_start(current)
-            LOG.info("Worker ready; fixed %s-minute windows, research starts 3 minutes before each boundary",
-                     INTERVAL_MINUTES)
-            with ThreadPoolExecutor(max_workers=1, thread_name_prefix="prediction") as pool:
-                future = None
+            LOG.info("Worker ready; fixed %s-minute windows for %s; %s parallel researchers, starting 3 minutes before each boundary",
+                     INTERVAL_MINUTES, ", ".join(SYMBOLS), len(SYMBOLS))
+            with ThreadPoolExecutor(max_workers=len(SYMBOLS), thread_name_prefix="prediction") as pool:
+                futures = {}
                 while not stop.is_set():
                     self.settle_due()
                     current = now_ms()
                     if current >= next_slot - RESEARCH_LEAD_MS:
-                        if current < next_slot - DEADLINE_MARGIN_MS - 10_000 and (future is None or future.done()):
-                            future = pool.submit(self.predict, next_slot)
-                        else:
-                            run_id = f"slot-{next_slot}"
-                            if self.store.create(run_id, next_slot, self.market.base_url,
-                                                 self.model or "codex-config-default", PROMPT_VERSION):
-                                self.store.fail(run_id, "Scheduled slot missed or worker still busy")
+                        for symbol in SYMBOLS:
+                            future = futures.get(symbol)
+                            if current < next_slot - DEADLINE_MARGIN_MS - 10_000 and (future is None or future.done()):
+                                futures[symbol] = pool.submit(self.predict, next_slot, symbol)
+                            else:
+                                run_id = f"slot-{next_slot}-{symbol}"
+                                if self.store.create(run_id, next_slot, self.market.base_url,
+                                                     self.model, PROMPT_VERSION, symbol):
+                                    self.store.fail(run_id, "Scheduled slot missed or this asset's researcher still busy")
                         next_slot += INTERVAL_MS
                         if next_slot - RESEARCH_LEAD_MS < current:
                             next_slot = next_window_start(current)

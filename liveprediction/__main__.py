@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 
+from .assets import SYMBOLS
 from .market import Binance, DEFAULT_BASE_URL
 from .predictor import DEFAULT_MODEL
 from .service import Engine, worker_lock
@@ -18,7 +19,7 @@ from .web import make_server
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Live BTC predictions using Codex and Binance")
+    parser = argparse.ArgumentParser(description="Live BTC, ETH, SOL and DOGE predictions using Codex and Binance")
     parser.add_argument("--data-dir", default=os.environ.get("LIVEPREDICTION_DATA_DIR", "data"))
     parser.add_argument("--binance-url", default=os.environ.get("BINANCE_BASE_URL", DEFAULT_BASE_URL))
     parser.add_argument("--model", default=os.environ.get("CODEX_MODEL") or DEFAULT_MODEL)
@@ -26,10 +27,10 @@ def main():
     parser.add_argument("--timeout", type=int, default=180)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("doctor", help="Check Binance, clock and Codex auth without calling a model")
-    once = commands.add_parser("once", help="Prepare one prediction for the next eligible clock boundary")
-    once.add_argument("--wait", action="store_true", help=f"Also wait for its {HORIZON_MINUTES}-minute outcome")
+    once = commands.add_parser("once", help="Prepare four parallel predictions for the next eligible quarter hour")
+    once.add_argument("--wait", action="store_true", help=f"Also wait for their {HORIZON_MINUTES}-minute outcomes")
     commands.add_parser("settle", help="Resolve due predictions using exact historical prices")
-    commands.add_parser("stats", help="Print aggregate evaluation metrics")
+    commands.add_parser("stats", help="Print per-asset evaluation metrics")
     run = commands.add_parser("run", help="Run the scheduler and optional local dashboard")
     run.add_argument("--no-web", action="store_true")
     run.add_argument("--host", default="127.0.0.1")
@@ -56,8 +57,9 @@ def main():
         else:
             print("CODEX_API_KEY provided (not displayed)")
         server_ms = market.check_clock()
-        quote = market.price_at((server_ms // 1000 - 5) * 1000)
-        print(json.dumps({"binance": market.base_url, "symbol": "BTCUSDT", "price": quote["price"],
+        prices = {symbol: market.price_at((server_ms // 1000 - 5) * 1000, symbol)["price"]
+                  for symbol in SYMBOLS}
+        print(json.dumps({"binance": market.base_url, "prices": prices,
                           "one_second_candles": True, "clock_ok": True,
                           "model": args.model or "existing Codex configuration"}, ensure_ascii=False))
         return
@@ -72,19 +74,19 @@ def main():
     elif args.command == "once":
         with worker_lock(data_dir):
             store.recover()
-            run_id = engine.predict()
-            if run_id is None:
-                raise SystemExit("A prediction already exists for the next eligible window")
-            row = next(r for r in store.all_rows() if r["id"] == run_id)
-            if row["status"] == "failed":
-                raise SystemExit(1)
-            print(json.dumps({"id": run_id, "start_ms": row["start_ms"], "due_ms": row["due_ms"],
-                              "status": row["status"]}, ensure_ascii=False, indent=2))
+            run_ids = {run_id for run_id in engine.predict_batch() if run_id is not None}
+            if not run_ids:
+                raise SystemExit("Predictions already exist for the next eligible window")
+            rows = [r for r in store.all_rows() if r["id"] in run_ids]
+            print(json.dumps([{key: row[key] for key in ("id", "symbol", "start_ms", "due_ms", "status")}
+                              for row in rows], ensure_ascii=False, indent=2))
             if args.wait:
-                while any(r["id"] == run_id for r in store.pending()):
+                while any(r["id"] in run_ids for r in store.pending()):
                     engine.settle_due()
                     time.sleep(5)
                 print(json.dumps(store.report(), ensure_ascii=False, indent=2))
+            if any(row["status"] == "failed" for row in rows):
+                raise SystemExit(1)
     elif args.command == "serve":
         server = make_server(store, args.host, args.port)
         print(f"Dashboard: http://{args.host}:{args.port}", flush=True)

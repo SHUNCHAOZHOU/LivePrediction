@@ -10,25 +10,28 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
+from .assets import ASSETS, validate_symbol
 from .timing import DEADLINE_MARGIN_MS, HORIZON_MINUTES
 
 
 DEFAULT_MODEL = "gpt-6.3-astra"
 
 
-PROMPT = f"""你是一个比特币短期方向预测研究员。现在的 UTC 时间由任务附加提供。
-目标：预测币安现货 BTCUSDT 在任务指定的整十分起点到下一个整十分终点，
-这段固定 {HORIZON_MINUTES} 分钟窗口的涨跌，例如 10:20:00 到 10:30:00。
+PROMPT = f"""你是一个加密货币短期方向预测研究员。现在的 UTC 时间由任务附加提供。
+本轮唯一研究对象：__ASSET__，币安现货交易对 __SYMBOL__。
+目标：预测该交易对在任务指定的刻钟起点到下一刻钟终点，
+这段固定 {HORIZON_MINUTES} 分钟窗口的涨跌，例如 10:15:00 到 10:30:00。
+每小时 :00、:15、:30、:45 为窗口起点。不得把其他币种的涨跌当成本轮预测。
 起点和终点的币安 1s K线开盘价作为参考价；结束价格大于起点为 up，小于为 down。
 研究发生在窗口开始之前；必须在提交截止时间前完成，系统在起点生效并展示预测。
 不得把目标窗口平移到回答完成之后，不得使用窗口开始之后的信息，不要等待窗口开始。
 
 你可以自主联网搜索、读取网页，也可以用终端调用公开 HTTP API 获得行情并计算指标。
 币安公开行情地址：https://data-api.binance.vision ，无需 API Key。
-可查询 /api/v3/klines?symbol=BTCUSDT&interval=1m&limit=60、
-/api/v3/depth?symbol=BTCUSDT&limit=20、/api/v3/ticker/24hr?symbol=BTCUSDT 等。
+可查询 /api/v3/klines?symbol=__SYMBOL__&interval=1m&limit=60、
+/api/v3/depth?symbol=__SYMBOL__&limit=20、/api/v3/ticker/24hr?symbol=__SYMBOL__ 等。
 自主决定要调查什么，至少实际查询一个当前数据源；根据时效和可靠性权衡信息。
-每轮必须使用实时 web search 工具搜索近期比特币新闻、交易所公告或宏观事件，
+每轮必须使用实时 web search 工具搜索近期 __ASSET__ 新闻、交易所公告或相关宏观事件，
 至少执行一次实际搜索；有相关新闻时打开原文核查事件时间和发布时间。
 优先检查最近一小时的信息，必要时扩展到最近 24 小时；旧新闻不能当成新事件。
 news.status 为 found、none_found 或 unavailable，news.summary 用中文说明搜索结果和时效。
@@ -118,13 +121,16 @@ def command(binary, workdir, schema_path, output_path, model=None):
     return args
 
 
-def run_codex(archive_dir, utc_time, *, window_start_ms, window_end_ms, binary="codex", model=None, timeout=180):
+def run_codex(archive_dir, utc_time, *, window_start_ms, window_end_ms, symbol="BTCUSDT",
+              binary="codex", model=None, timeout=180):
     """Keep research in an isolated working directory; archive only final and tool evidence."""
+    validate_symbol(symbol)
     archive_dir = Path(archive_dir)
     archive_dir.mkdir(parents=True, exist_ok=True)
     def utc(timestamp):
         return datetime.fromtimestamp(timestamp / 1000, timezone.utc).isoformat()
-    prompt = (PROMPT + f"\n任务开始 UTC 时间：{utc_time}\n"
+    prompt = (PROMPT.replace("__ASSET__", ASSETS[symbol]).replace("__SYMBOL__", symbol)
+              + f"\n任务开始 UTC 时间：{utc_time}\n"
               f"固定预测起点 UTC：{utc(window_start_ms)}\n"
               f"固定预测终点 UTC：{utc(window_end_ms)}\n"
               f"必须在此 UTC 时间之前提交：{utc(window_start_ms - DEADLINE_MARGIN_MS)}\n")

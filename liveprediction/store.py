@@ -5,14 +5,15 @@ from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 
+from .assets import SYMBOLS, validate_symbol
 from .market import now_ms, positive_price
-from .timing import DEADLINE_MARGIN_MS, HORIZON_MS, HORIZON_MINUTES, INTERVAL_MS
+from .timing import DEADLINE_MARGIN_MS, HORIZON_MS, HORIZON_MINUTES, INTERVAL_MINUTES, INTERVAL_MS
 
 
-SCHEMA = """
+TABLE_SCHEMA = """
 CREATE TABLE IF NOT EXISTS predictions (
     id TEXT PRIMARY KEY,
-    slot_ms INTEGER UNIQUE,
+    slot_ms INTEGER,
     created_ms INTEGER NOT NULL,
     status TEXT NOT NULL CHECK(status IN ('researching','ready','pending','settled','failed')),
     symbol TEXT NOT NULL DEFAULT 'BTCUSDT',
@@ -34,27 +35,30 @@ CREATE TABLE IF NOT EXISTS predictions (
     correct INTEGER,
     return_pct REAL,
     settled_ms INTEGER,
-    error TEXT
+    error TEXT,
+    UNIQUE(symbol, slot_ms)
 );
-CREATE INDEX IF NOT EXISTS pending_due ON predictions(status, due_ms);
-CREATE TRIGGER IF NOT EXISTS immutable_forecast
+"""
+INDEXES_AND_TRIGGERS = (
+    "CREATE INDEX IF NOT EXISTS pending_due ON predictions(status, due_ms)",
+    """CREATE TRIGGER IF NOT EXISTS immutable_forecast
 BEFORE UPDATE OF forecast_json, prepared_ms, start_ms, due_ms, model, prompt_version, source, symbol
 ON predictions
 WHEN OLD.forecast_json IS NOT NULL
 BEGIN
     SELECT RAISE(ABORT, 'Published forecasts are immutable');
-END;
-CREATE TRIGGER IF NOT EXISTS immutable_publication_time
+END;""",
+    """CREATE TRIGGER IF NOT EXISTS immutable_publication_time
 BEFORE UPDATE OF issued_ms ON predictions WHEN OLD.issued_ms IS NOT NULL
 BEGIN
     SELECT RAISE(ABORT, 'Publication time is immutable');
-END;
-CREATE TRIGGER IF NOT EXISTS immutable_outcome
+END;""",
+    """CREATE TRIGGER IF NOT EXISTS immutable_outcome
 BEFORE UPDATE ON predictions WHEN OLD.status = 'settled'
 BEGIN
     SELECT RAISE(ABORT, 'Settled results are immutable');
-END;
-"""
+END;""",
+)
 
 
 class Store:
@@ -63,7 +67,25 @@ class Store:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self.connect() as db:
             db.execute("PRAGMA journal_mode=WAL")
-            db.executescript(SCHEMA)
+            # Rebuild the old slot-only UNIQUE constraint atomically. Every historical
+            # value is copied unchanged, including pending ten-minute outcomes.
+            db.execute("BEGIN IMMEDIATE")
+            legacy = False
+            for index in db.execute("PRAGMA index_list(predictions)").fetchall():
+                columns = [row["name"] for row in db.execute(
+                    "SELECT name FROM pragma_index_info(?)", (index["name"],)
+                )]
+                legacy |= bool(index["unique"] and columns == ["slot_ms"])
+            if legacy:
+                db.execute("ALTER TABLE predictions RENAME TO predictions_legacy")
+            db.execute(TABLE_SCHEMA)
+            if legacy:
+                columns = ",".join(row["name"] for row in db.execute("PRAGMA table_info(predictions)"))
+                db.execute(f"INSERT INTO predictions ({columns}) SELECT {columns} FROM predictions_legacy")
+                db.execute("DROP TABLE predictions_legacy")
+            for statement in INDEXES_AND_TRIGGERS:
+                db.execute(statement)
+            db.execute("PRAGMA user_version=2")
 
     @contextmanager
     def connect(self):
@@ -75,13 +97,14 @@ class Store:
         finally:
             db.close()
 
-    def create(self, run_id, slot_ms, source, model, prompt_version):
+    def create(self, run_id, slot_ms, source, model, prompt_version, symbol="BTCUSDT"):
+        validate_symbol(symbol)
         with self.connect() as db:
             result = db.execute(
                 "INSERT OR IGNORE INTO predictions "
-                "(id,slot_ms,created_ms,status,source,model,prompt_version,start_ms,due_ms) "
-                "VALUES (?,?,?,'researching',?,?,?,?,?)",
-                (run_id, slot_ms, now_ms(), source, model, prompt_version,
+                "(id,slot_ms,created_ms,status,symbol,source,model,prompt_version,start_ms,due_ms) "
+                "VALUES (?,?,?,'researching',?,?,?,?,?,?)",
+                (run_id, slot_ms, now_ms(), symbol, source, model, prompt_version,
                  slot_ms, slot_ms + HORIZON_MS if slot_ms is not None else None),
             )
             return result.rowcount == 1
@@ -89,7 +112,7 @@ class Store:
     def prepare(self, run_id, forecast, start_ms, usage, duration_seconds):
         prepared = now_ms()
         if start_ms % INTERVAL_MS:
-            raise ValueError("Prediction window must begin at a ten-minute clock boundary")
+            raise ValueError(f"Prediction window must begin at a {INTERVAL_MINUTES}-minute clock boundary")
         if start_ms - DEADLINE_MARGIN_MS <= prepared:
             raise ValueError("Missed prediction submission deadline")
         with self.connect() as db:
@@ -177,7 +200,9 @@ class Store:
 
     def all_rows(self):
         with self.connect() as db:
-            return [dict(row) for row in db.execute("SELECT * FROM predictions ORDER BY created_ms DESC")]
+            return [dict(row) for row in db.execute(
+                "SELECT * FROM predictions ORDER BY created_ms DESC, symbol"
+            )]
 
     def public_rows(self):
         rows = self.all_rows()
@@ -188,9 +213,19 @@ class Store:
 
     def report(self):
         rows = self.all_rows()
-        current_horizon = [r for r in rows if r["start_ms"] is not None
+        current_horizon = [r for r in rows if r["start_ms"] is not None and r["due_ms"] is not None
                            and r["due_ms"] - r["start_ms"] == HORIZON_MS]
-        scored = [r for r in current_horizon if r["correct"] is not None]
+        report = self._metrics(current_horizon)
+        report["by_symbol"] = {
+            symbol: self._metrics([r for r in current_horizon if r["symbol"] == symbol])
+            for symbol in SYMBOLS
+        }
+        report["legacy_total"] = len(rows) - len(current_horizon)
+        return report
+
+    @staticmethod
+    def _metrics(rows):
+        scored = [r for r in rows if r["status"] == "settled" and r["correct"] is not None]
         wins, n = sum(r["correct"] for r in scored), len(scored)
         interval = None
         if n:
@@ -209,7 +244,7 @@ class Store:
             "accuracy": wins/n if n else None, "wilson_95": interval,
             "always_up_accuracy": sum(r["actual_direction"] == "up" for r in scored)/n if n else None,
             "brier_score": brier,
-            "ties": sum(r["actual_direction"] == "flat" for r in current_horizon),
+            "ties": sum(r["actual_direction"] == "flat" for r in rows),
             "failed": sum(r["status"] == "failed" for r in rows),
             "pending": sum(r["status"] in {"pending", "ready", "researching"} for r in rows),
             "published_rate": sum(r["issued_ms"] is not None for r in rows)/len(rows) if rows else None,
