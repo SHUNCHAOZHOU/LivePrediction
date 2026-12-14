@@ -1,0 +1,18 @@
+[Unit]
+Description=BTC LivePrediction research and settlement
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/zhou/project/LivePrediction
+Environment=PYTHONUNBUFFERED=1
+Environment=CODEX_BIN=/home/zhou/.local/bin/codex
+ExecStart=/usr/bin/python3 -m liveprediction run
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=200
+KillMode=control-group
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,16 @@
+[Unit]
+Description=Sync public LivePrediction data to GitHub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/zhou/project/LivePrediction
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 -m liveprediction.pages sync --repo SHUNCHAOZHOU/LivePrediction --gh-bin /home/zhou/project/LivePrediction/.tools/gh
+Restart=on-failure
+RestartSec=15
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>LivePrediction · BTC</title>
+  <style>
+    :root {color-scheme:dark;--bg:#0b1018;--panel:#131c28;--border:#253145;--muted:#96a5bb;--green:#64dcaf;--red:#ff8e91}
+    * {box-sizing:border-box} body {margin:0;background:var(--bg);color:#eef3fa;font:15px/1.6 system-ui,sans-serif}
+    main {max-width:1180px;margin:auto;padding:48px 24px} header {display:flex;justify-content:space-between;align-items:center;gap:20px}
+    h1 {font-size:32px;letter-spacing:-1px;margin:0} h2 {font-size:19px;margin:0 0 16px} p {color:var(--muted)}
+    .eyebrow {color:var(--green);font-size:12px;letter-spacing:2px;font-weight:700}.badge {border:1px solid var(--border);border-radius:30px;padding:7px 14px;color:var(--muted);font-size:12px}
+    .cards {display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:30px 0}.card,.panel {background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:22px}
+    .label {color:var(--muted);font-size:13px}.value {font-size:30px;font-weight:650;margin:8px 0 2px}.sub {font-size:12px;color:var(--muted)}
+    .panel {margin-bottom:22px}.scroll {overflow-x:auto}table {width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}th {text-align:left;color:var(--muted);font-weight:500}td,th {padding:13px 12px;border-bottom:1px solid var(--border)}
+    .up {color:var(--green)}.down {color:var(--red)}.empty {padding:35px;text-align:center;color:var(--muted)}
+    .latest {font-size:17px}.sources {padding-left:20px}.sources li {padding:4px 0}a {color:#a9c7ff;word-break:break-all}
+    button {background:none;border:0;color:#a9c7ff;cursor:pointer;padding:0;font:inherit}footer {color:var(--muted);font-size:12px}
+    @media(max-width:760px){main{padding:28px 16px}.cards{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start;flex-direction:column}.card{padding:16px}.value{font-size:25px}}
+  </style>
+</head>
+<body><main>
+  <header><div><div class="eyebrow">LIVE PREDICTION / BTC</div><h1>让预测接受时间检验。</h1><p>币安 BTC/USDT 现货 · 整十分发布 · 预测到下一整十分，例如 10:20 → 10:30</p></div><span class="badge" id="connection">正在连接</span></header>
+  <section class="cards">
+    <div class="card"><div class="label">方向准确率 · 10 分钟</div><div class="value" id="accuracy">—</div><div class="sub" id="interval">等待结算样本</div></div>
+    <div class="card"><div class="label">有效判分</div><div class="value" id="scored">0</div><div class="sub" id="counts">—</div></div>
+    <div class="card"><div class="label">始终猜涨 · 同期对照</div><div class="value" id="baseline">—</div><div class="sub">使用完全相同的结算窗口</div></div>
+    <div class="card"><div class="label">概率误差 · Brier</div><div class="value" id="brier">—</div><div class="sub">越小越好；恒定 50% 的得分为 0.25</div></div>
+  </section>
+  <section class="panel"><h2 id="detail-title">最近一次预测</h2><div id="detail" class="empty">尚无预测。启动研究任务后，结果会显示在这里。</div></section>
+  <section class="panel"><h2>预测记录</h2><div class="scroll"><table><thead><tr><th>开始时间 · 上海</th><th>窗口</th><th>方向</th><th>上涨概率</th><th>起始价</th><th>结束价</th><th>实际涨跌</th><th>结果</th><th>依据</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">暂无记录</p></section>
+  <footer>窗口固定为整十分到下一整十分，提前调研并锁定，逾期结果不参与预测。按币安对应时刻的 1 秒 K 线开盘价结算。持平单独列出，不计入方向准确率与 Brier。置信区间为 Wilson 95% 区间，未校正时间相关性。<span id="refresh-note">页面每秒刷新。</span></footer>
+</main><script>
+const $ = id => document.getElementById(id);
+const dataUrl = document.querySelector('meta[name="prediction-data-url"]')?.content;
+if(dataUrl)$('refresh-note').textContent='数据由后台同步至 GitHub，页面每 15 秒检查更新；网络缓存可能导致显示延迟，预测窗口以记录时间为准。';
+const pct = v => v == null ? '—' : (v*100).toFixed(1)+'%';
+const price = v => v == null ? '—' : Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const date = v => v == null ? '—' : new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+let selectedId = null;
+function showDetail(row){
+  selectedId=row.id;$('detail-title').textContent='预测依据 · '+date(row.issued_ms || row.created_ms);
+  const box=$('detail');box.className='';box.replaceChildren();
+  const add=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;box.append(el);return el;};
+  if(!row.forecast){add('p',row.error || (row.status==='ready'?'预测已锁定，将在 '+date(row.start_ms)+' 生效并展示。':'Codex 正在查询行情和新闻。'));return;}
+  const f=row.forecast;
+  add('div',(f.direction==='up'?'看涨':'看跌')+' · 上涨概率 '+pct(f.probability_up), 'latest '+f.direction);
+  add('p',f.summary);add('p','反向证据：'+f.counterargument);
+  if(f.news)add('p','新闻检查：'+f.news.summary);
+  add('p','窗口：'+date(row.start_ms)+' → '+date(row.due_ms));
+  if(row.error)add('p','结算待重试：'+row.error);
+  const ul=add('ul','','sources');
+  for(const source of f.sources){const li=document.createElement('li'), a=document.createElement('a');a.href=source.url;a.textContent=(source.kind==='news'?'[新闻] ':'[行情] ')+source.evidence;a.target='_blank';a.rel='noopener noreferrer';li.append(a);ul.append(li);}
+}
+async function refresh(){
+  try{
+    let stats, rows, updatedAt = null;
+    if(dataUrl){
+      const response=await fetch(dataUrl+'?v='+Math.floor(Date.now()/30000),{cache:'no-store'});
+      if(!response.ok)throw new Error('HTTP error');
+      const snapshot=await response.json();stats=snapshot.stats;rows=snapshot.predictions;updatedAt=snapshot.generated_at_ms;
+    }else{
+      const [a,b]=await Promise.all([fetch('/api/stats'),fetch('/api/predictions')]);
+      if(!a.ok||!b.ok)throw new Error('HTTP error');
+      [stats,rows]=await Promise.all([a.json(),b.json()]);
+    }
+    $('accuracy').textContent=pct(stats.accuracy);$('scored').textContent=stats.scored;
+    $('baseline').textContent=pct(stats.always_up_accuracy);$('brier').textContent=stats.brier_score==null?'—':stats.brier_score.toFixed(3);
+    $('interval').textContent=stats.wilson_95 ? '95% 区间 '+stats.wilson_95.map(pct).join(' – ') : '等待结算样本';
+    $('counts').textContent=`待完成 ${stats.pending} · 持平 ${stats.ties} · 失败 ${stats.failed}`;
+    $('history').replaceChildren();$('empty-history').hidden=rows.length>0;
+    for(const row of rows){
+      const tr=document.createElement('tr'),f=row.forecast;
+      const result=row.status==='settled'?(row.correct==null?'持平':row.correct?'正确':'错误'):({researching:'调研中',ready:'待生效',pending:'待结算',failed:'失败'}[row.status]);
+      const windowLabel=row.start_ms==null?'—':((row.due_ms-row.start_ms)/60000)+' 分钟';
+      const values=[date(row.start_ms||row.created_ms),windowLabel,f?(f.direction==='up'?'涨':'跌'):'—',f?pct(f.probability_up):'—',price(row.start_price),price(row.end_price),row.return_pct==null?'—':row.return_pct.toFixed(4)+'%',result];
+      values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===2&&f)td.className=f.direction;tr.append(td);});
+      const td=document.createElement('td'),button=document.createElement('button');button.textContent='查看';button.onclick=()=>showDetail(row);td.append(button);tr.append(td);$('history').append(tr);
+    }
+    const selected=rows.find(r=>r.id===selectedId)||rows[0];if(selected)showDetail(selected);
+    $('connection').textContent=updatedAt ? (Date.now()-updatedAt>900000?'数据更新延迟 · ':'数据更新于 · ')+date(updatedAt) : '已连接 · '+new Date().toLocaleTimeString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+  }catch(error){$('connection').textContent='连接中断，稍后重试';}
+}
+refresh();setInterval(refresh,dataUrl?15000:1000);
+</script></body></html>
