@@ -34,8 +34,6 @@
     .panel {padding:25px 26px;margin-bottom:20px}
     .metrics {display:flex;flex-wrap:wrap;gap:12px 30px;padding:2px 0 3px}.metrics span {color:var(--muted);font-size:13px}.metrics strong {color:var(--ink);font-weight:600;margin-left:5px;font-variant-numeric:tabular-nums}
     #counts {padding-bottom:14px;margin-bottom:13px;border-bottom:1px solid #e9e1d5}
-    .section-head {display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}.section-head label {font-size:12px;color:var(--muted)}
-    select {background:#f7f1e7;color:var(--ink);border:1px solid var(--border);border-radius:6px;padding:5px 9px;margin-left:5px;font:inherit;cursor:pointer}
     .scroll {overflow-x:auto;scrollbar-color:#c7b69f #f5eee3;scrollbar-width:thin}
     table {width:100%;border-collapse:collapse;white-space:nowrap;font-size:12px;font-variant-numeric:tabular-nums}
     th {text-align:left;color:var(--muted);font-weight:500;background:#f7f2e9}td,th {padding:14px 10px;border-bottom:1px solid #e6ddd0}tbody tr:hover {background:#f7f1e7}tbody tr:last-child td {border-bottom:0}
@@ -45,10 +43,10 @@
     .sources {padding:16px 0 0 20px;margin-top:22px;border-top:1px solid #e9e1d5}.sources:empty {display:none}.sources li {padding:4px 0;font-size:13px}.sources li::marker {color:#b49378}
     a {color:var(--accent);word-break:break-all;text-decoration-thickness:1px;text-underline-offset:3px}a:hover {color:#77402c}
     button {background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font:inherit}td button {font-size:12px;border-bottom:1px solid #ceb09a;line-height:1.65}td button:hover {color:#77402c;border-color:#77402c}
-    button:focus-visible,select:focus-visible,a:focus-visible {outline:2px solid var(--accent);outline-offset:4px}
+    button:focus-visible,a:focus-visible {outline:2px solid var(--accent);outline-offset:4px}
     footer {color:var(--muted);font-size:11px;line-height:1.9;padding:20px 2px 0;border-top:1px solid var(--border);margin-top:30px}
     @media(max-width:980px){header{flex-direction:column;gap:20px}.badge{margin-top:0}.card{padding:20px 16px}.value{font-size:35px}}
-    @media(max-width:760px){main{padding:30px 16px}header{padding-bottom:24px}h1{font-size:30px;letter-spacing:0}header p{font-size:13px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:22px}.card{padding:18px 15px}.asset-name{font-size:15px;gap:6px}.value{font-size:35px}.panel{padding:21px 18px}.metrics{gap:10px 20px}h2{font-size:18px}.sub{font-size:11px}.section-head{gap:0}.section-head label{margin-bottom:17px}footer{font-size:11px}}
+    @media(max-width:760px){main{padding:30px 16px}header{padding-bottom:24px}h1{font-size:30px;letter-spacing:0}header p{font-size:13px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:22px}.card{padding:18px 15px}.asset-name{font-size:15px;gap:6px}.value{font-size:35px}.panel{padding:21px 18px}.metrics{gap:10px 20px}h2{font-size:18px}.sub{font-size:11px}footer{font-size:11px}}
     @media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
   </style>
 </head>
@@ -60,9 +58,9 @@
     <button class="card" data-symbol="SOLUSDT" aria-pressed="false"><div class="asset-name">SOL <span>Solana</span></div><div class="label">15 分钟方向准确率</div><div class="value" id="accuracy-SOLUSDT">—</div><div class="sub" id="sample-SOLUSDT">等待核验样本</div></button>
     <button class="card" data-symbol="DOGEUSDT" aria-pressed="false"><div class="asset-name">DOGE <span>狗狗币</span></div><div class="label">15 分钟方向准确率</div><div class="value" id="accuracy-DOGEUSDT">—</div><div class="sub" id="sample-DOGEUSDT">等待核验样本</div></button>
   </section>
-  <section class="panel"><h2 id="metrics-title">BTC · 15 分钟统计</h2><div class="metrics"><span>有效判分 <strong id="scored">0</strong></span><span>始终猜涨对照 <strong id="baseline">—</strong></span><span>Brier 概率误差 <strong id="brier">—</strong></span><span id="interval">等待核验样本</span></div><p class="sub" id="counts">—</p><div class="sub">点击上方币种切换记录与依据。准确率分别累计，只统计 15 分钟窗口；旧 10 分钟记录保留供查阅。</div></section>
+  <section class="panel"><h2 id="metrics-title">BTC · 15 分钟统计</h2><div class="metrics"><span>有效判分 <strong id="scored">0</strong></span><span>始终猜涨对照 <strong id="baseline">—</strong></span><span>Brier 概率误差 <strong id="brier">—</strong></span><span id="interval">等待核验样本</span></div><p class="sub" id="counts">—</p><div class="sub">点击上方币种切换记录与依据。准确率分别累计，只统计 15 分钟窗口。</div></section>
   <section class="panel"><h2 id="detail-title">最近一次预测</h2><div id="detail" class="empty">尚无预测。启动研究任务后，结果会显示在这里。</div></section>
-  <section class="panel"><div class="section-head"><h2 id="history-title">BTC · 预测记录</h2><label>记录范围 <select id="history-horizon"><option value="15">15 分钟</option><option value="10">旧 10 分钟</option></select></label></div><div class="scroll"><table><thead><tr><th>开始时间 · 上海</th><th>核验时间 · 上海</th><th>方向</th><th>上涨概率</th><th>起始价</th><th>结束价</th><th>实际涨跌</th><th>结果</th><th>依据</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">该币种暂无此窗口的记录</p></section>
+  <section class="panel"><h2 id="history-title">BTC · 15 分钟预测记录</h2><div class="scroll"><table><thead><tr><th>开始时间 · 上海</th><th>核验时间 · 上海</th><th>方向</th><th>上涨概率</th><th>起始价</th><th>结束价</th><th>实际涨跌</th><th>结果</th><th>依据</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">该币种暂无此窗口的记录</p></section>
   <footer>提前 3 分钟分别调研行情和新闻，窗口开始前锁定答案，逾期记为失败。按币安两端对应时刻的 1 秒 K 线开盘价核验。持平单列，不计入方向准确率与 Brier；失败也不计入准确率。Wilson 95% 区间未校正时间相关性；Brier 越小越好，恒定 50% 的得分为 0.25。<span id="refresh-note">页面每秒刷新。</span></footer>
 </main><script>
 const $ = id => document.getElementById(id);
@@ -103,9 +101,8 @@ function render(){
   $('scored').textContent=s.scored;$('baseline').textContent=pct(s.always_up_accuracy);$('brier').textContent=s.brier_score==null?'—':s.brier_score.toFixed(3);
   $('interval').textContent=s.wilson_95?'95% 区间 '+s.wilson_95.map(pct).join(' – '):'等待核验样本';
   $('counts').textContent=`待完成 ${s.pending} · 持平 ${s.ties} · 失败 ${s.failed} · 已尝试 ${s.total}`;
-  const horizon=Number($('history-horizon').value);
-  const rows=snapshot.predictions.filter(r=>r.symbol===selectedSymbol&&r.due_ms-r.start_ms===horizon*60000);
-  $('history-title').textContent=coin(selectedSymbol)+' · '+horizon+' 分钟预测记录';
+  const rows=snapshot.predictions.filter(r=>r.symbol===selectedSymbol&&r.due_ms-r.start_ms===15*60000);
+  $('history-title').textContent=coin(selectedSymbol)+' · 15 分钟预测记录';
   $('history').replaceChildren();$('empty-history').hidden=rows.length>0;
   for(const row of rows){
     const tr=document.createElement('tr'),f=row.forecast;
@@ -122,7 +119,6 @@ for(const card of document.querySelectorAll('[data-symbol]'))card.onclick=()=>{
   for(const item of document.querySelectorAll('[data-symbol]'))item.setAttribute('aria-pressed',String(item.dataset.symbol===selectedSymbol));
   render();
 };
-$('history-horizon').onchange=()=>{selectedId=null;render();};
 async function refresh(){
   if(refreshing)return;
   refreshing=true;
