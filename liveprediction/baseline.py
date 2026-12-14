@@ -1,4 +1,4 @@
-"""An independent, precommitted fair-coin baseline; no model calls required."""
+"""Independent fair-coin draws, with explicit provenance for historical backfills."""
 
 import secrets
 
@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS coin_flips (
     start_ms INTEGER NOT NULL,
     due_ms INTEGER NOT NULL,
     created_ms INTEGER NOT NULL,
+    origin TEXT NOT NULL DEFAULT 'live' CHECK(origin IN ('live','backfill')),
     direction TEXT NOT NULL CHECK(direction IN ('up','down')),
     status TEXT NOT NULL CHECK(status IN ('ready','pending','settled')),
     issued_ms INTEGER,
@@ -32,6 +33,9 @@ CREATE TABLE IF NOT EXISTS coin_flips (
 """
 COIN_TRIGGERS = (
     "CREATE INDEX IF NOT EXISTS coin_pending_due ON coin_flips(status, due_ms)",
+    """CREATE TRIGGER IF NOT EXISTS immutable_coin_origin
+BEFORE UPDATE OF origin ON coin_flips
+BEGIN SELECT RAISE(ABORT, 'Coin provenance is immutable'); END;""",
     """CREATE TRIGGER IF NOT EXISTS immutable_coin_choice
 BEFORE UPDATE OF id, symbol, source, start_ms, due_ms, created_ms, direction ON coin_flips
 BEGIN SELECT RAISE(ABORT, 'Coin choices and windows are immutable'); END;""",
@@ -62,6 +66,8 @@ def coin_metrics(coins, predictions):
         "pending": sum(r["status"] != "settled" for r in coins),
         "ties": sum(r["actual_direction"] == "flat" for r in coins),
         "first_window_ms": min((r["start_ms"] for r in coins), default=None),
+        "live_total": sum(r["origin"] == "live" for r in coins),
+        "backfilled_total": sum(r["origin"] == "backfill" for r in coins),
         "paired_scored": n, "paired_coin_correct": coin_wins, "paired_codex_correct": model_wins,
         "paired_coin_accuracy": coin_wins / n if n else None,
         "paired_codex_accuracy": model_wins / n if n else None,

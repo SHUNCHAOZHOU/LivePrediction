@@ -1,4 +1,5 @@
 import fcntl
+import json
 import logging
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -76,6 +77,23 @@ class Engine:
         with ThreadPoolExecutor(max_workers=len(SYMBOLS), thread_name_prefix="prediction") as pool:
             futures = [pool.submit(self.predict, slot_ms, symbol) for symbol in SYMBOLS]
             return [future.result() for future in futures]
+
+    def backfill_coins(self):
+        created = self.store.backfill_coins()
+        models = {row["id"]: row for row in self.store.all_rows()}
+        for coin in self.store.coin_rows(pending_only=True):
+            model = models.get(coin["id"])
+            if coin["origin"] != "backfill" or not model or model["status"] != "settled":
+                continue
+            try:
+                # Reuse the exact archived reference candles already used by Codex.
+                self.store.record_coin_start(coin["id"], json.loads(model["start_candle_json"]))
+                self.store.settle_coin(coin["id"], json.loads(model["end_candle_json"]))
+            except Exception as exc:
+                self.store.coin_settlement_error(coin["id"], str(exc))
+                LOG.warning("Historical coin verification will retry for %s: %s", coin["id"], exc)
+        self.settle_due()
+        return created
 
     def settle_due(self):
         self.store.activate_ready()

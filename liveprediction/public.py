@@ -23,7 +23,7 @@ def public_predictions(store, limit=500):
         public["coin_flip"] = None
         if coin:
             public["coin_flip"] = {key: coin[key] for key in (
-                "status", "created_ms", "issued_ms", "correct", "settled_ms",
+                "status", "origin", "created_ms", "issued_ms", "correct", "settled_ms",
                 "start_price", "end_price", "actual_direction",
             )}
             public["coin_flip"]["direction"] = coin["direction"] if coin["issued_ms"] is not None else None

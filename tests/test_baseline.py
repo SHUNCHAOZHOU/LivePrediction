@@ -149,6 +149,62 @@ class CoinBaselineTests(unittest.TestCase):
         self.assertEqual((stats["coin_flip"]["scored"], stats["coin_flip"]["correct"]), (3, 2))
         self.assertEqual(stats["coin_flip"]["paired_scored"], 2)
 
+    def test_backfill_draws_once_reuses_candles_and_preserves_live_records(self):
+        h = HORIZON_MS
+        self.create("historical-up", baseline=False)
+        self.create("historical-flat", start=START+h, baseline=False)
+        self.create("historical-failed", symbol="ETHUSDT", baseline=False, failed=True)
+        self.create("already-live", symbol="DOGEUSDT")
+        self.create("ongoing", symbol="SOLUSDT", start=START+2*h, baseline=False)
+        self.create("future", start=START+4*h, baseline=False)
+        self.store.create("old-ten", None, "https://data-api.binance.vision", "test", "v1")
+        with self.store.connect() as db:
+            db.execute("UPDATE predictions SET start_ms=?,due_ms=? WHERE id='old-ten'", (START-600000, START))
+        market = MagicMock()
+        market.base_url = "https://data-api.binance.vision"
+        market.price_at.side_effect = lambda stamp, symbol: quote(stamp, "101" if stamp > START else "100")
+        engine = Engine(self.store, self.directory.name, market)
+        late = START+2*h+2000
+        with patch("liveprediction.store.now_ms", return_value=late), \
+             patch("liveprediction.service.now_ms", return_value=late), \
+             patch("liveprediction.service.run_codex") as model_call:
+            engine.settle_due()
+            models_before = self.store.all_rows()
+            live_before = self.store.coin_rows()
+            market.price_at.reset_mock()
+            with patch("liveprediction.baseline.secrets.randbits", side_effect=[1, 0, 1]) as random_bit:
+                self.assertEqual(len(engine.backfill_coins()), 3)
+                self.assertEqual(engine.backfill_coins(), [])
+                self.assertEqual(random_bit.call_count, 3)
+            model_call.assert_not_called()
+            self.assertEqual(self.store.all_rows(), models_before)
+            self.assertEqual([r for r in self.store.coin_rows() if r["origin"] == "live"], live_before)
+            self.assertEqual([call.args for call in market.price_at.call_args_list],
+                             [(START, "ETHUSDT"), (START+h, "ETHUSDT")])
+        backfilled = [r for r in self.store.coin_rows() if r["origin"] == "backfill"]
+        self.assertEqual({r["id"] for r in backfilled}, {"historical-up", "historical-flat", "historical-failed"})
+        self.assertTrue(all(r["created_ms"] == r["issued_ms"] == late for r in backfilled))
+        self.assertTrue(all(r["status"] == "settled" for r in backfilled))
+        stats = self.store.report()["coin_flip"]
+        self.assertEqual((stats["backfilled_total"], stats["live_total"], stats["total"]), (3, 1, 4))
+        self.assertEqual((stats["scored"], stats["correct"], stats["ties"], stats["paired_scored"]), (3, 2, 1, 2))
+        for row in public_snapshot(self.store)["predictions"]:
+            if row["id"] == "historical-up":
+                self.assertEqual(row["coin_flip"]["origin"], "backfill")
+                self.assertEqual(row["coin_flip"]["direction"], "up")
+
+    def test_existing_coin_schema_migrates_as_live_without_changing_draws(self):
+        self.create("existing")
+        before = self.store.coin_rows()[0]
+        with self.store.connect() as db:
+            db.execute("DROP TRIGGER immutable_coin_origin")
+            db.execute("ALTER TABLE coin_flips DROP COLUMN origin")
+            db.execute("PRAGMA user_version=3")
+        migrated = Store(self.path)
+        self.assertEqual(migrated.coin_rows()[0], before)
+        with self.assertRaises(sqlite3.IntegrityError), migrated.connect() as db:
+            db.execute("UPDATE coin_flips SET origin='backfill' WHERE id='existing'")
+
 
 if __name__ == "__main__":
     unittest.main()

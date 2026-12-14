@@ -87,9 +87,12 @@ class Store:
             for statement in INDEXES_AND_TRIGGERS:
                 db.execute(statement)
             db.execute(COIN_TABLE_SCHEMA)
+            if "origin" not in {row["name"] for row in db.execute("PRAGMA table_info(coin_flips)")}:
+                db.execute("ALTER TABLE coin_flips ADD COLUMN origin TEXT NOT NULL DEFAULT 'live' "
+                           "CHECK(origin IN ('live','backfill'))")
             for statement in COIN_TRIGGERS:
                 db.execute(statement)
-            db.execute("PRAGMA user_version=3")
+            db.execute("PRAGMA user_version=4")
 
     @contextmanager
     def connect(self):
@@ -135,6 +138,28 @@ class Store:
             if now_ms() >= row["start_ms"] - DEADLINE_MARGIN_MS:
                 raise ValueError("Missed coin submission deadline")
             return True
+
+    def backfill_coins(self):
+        """Draw once for missing completed windows, without consulting their outcomes."""
+        created = now_ms()
+        with self.connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            # Select window metadata only; recorded returns do not influence draws.
+            rows = db.execute(
+                "SELECT p.id,p.symbol,p.source,p.start_ms,p.due_ms FROM predictions p "
+                "LEFT JOIN coin_flips c ON c.id=p.id WHERE c.id IS NULL "
+                "AND p.due_ms-p.start_ms=? AND p.start_ms % ?=0 AND p.due_ms<=? "
+                "ORDER BY p.start_ms,p.symbol", (HORIZON_MS, INTERVAL_MS, created - 1000),
+            ).fetchall()
+            for row in rows:
+                db.execute(
+                    "INSERT INTO coin_flips "
+                    "(id,symbol,source,start_ms,due_ms,created_ms,direction,status,issued_ms,origin) "
+                    "VALUES (?,?,?,?,?,?,?,'pending',?,'backfill')",
+                    (row["id"], row["symbol"], row["source"], row["start_ms"], row["due_ms"],
+                     created, toss_coin(), created),
+                )
+            return [row["id"] for row in rows]
 
     def prepare(self, run_id, forecast, start_ms, usage, duration_seconds):
         prepared = now_ms()

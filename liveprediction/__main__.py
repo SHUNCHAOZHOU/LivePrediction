@@ -31,6 +31,7 @@ def main():
     once.add_argument("--wait", action="store_true", help=f"Also wait for their {HORIZON_MINUTES}-minute outcomes")
     commands.add_parser("settle", help="Resolve due predictions using exact historical prices")
     commands.add_parser("stats", help="Print per-asset evaluation metrics")
+    commands.add_parser("backfill-coins", help="Draw missing historical coin baselines once and score them")
     run = commands.add_parser("run", help="Run the scheduler and optional local dashboard")
     run.add_argument("--no-web", action="store_true")
     run.add_argument("--host", default="127.0.0.1")
@@ -71,6 +72,10 @@ def main():
     elif args.command == "settle":
         engine.settle_due()
         print(json.dumps(store.report(), ensure_ascii=False, indent=2))
+    elif args.command == "backfill-coins":
+        with worker_lock(data_dir):
+            created = engine.backfill_coins()
+        print(json.dumps({"created": len(created), "coin_flip": store.report()["coin_flip"]}, indent=2))
     elif args.command == "once":
         with worker_lock(data_dir):
             store.recover()

@@ -23,7 +23,7 @@ function rows(start, settled = false) {
     issued_ms: start, status: settled ? 'settled' : 'pending', forecast,
     start_price: '100', end_price: settled ? '101' : null, correct: settled ? 1 : null,
     return_pct: settled ? 1 : null, settled_ms: settled ? start + 901000 : null, error: null,
-    coin_flip: {direction: 'down', status: settled ? 'settled' : 'pending', created_ms: start - 180000,
+    coin_flip: {origin: 'live', direction: 'down', status: settled ? 'settled' : 'pending', created_ms: start - 180000,
       issued_ms: start, start_price: '100', end_price: settled ? '101' : null,
       correct: settled ? 0 : null, error: null},
   }));
@@ -40,6 +40,8 @@ function snapshot(predictions, generatedAt) {
       always_up_accuracy: scored ? 1 : null, brier_score: scored ? 0.16 : null,
       pending: own.length - scored, failed: 0, ties: 0, wilson_95: null,
       coin_flip: {total: coins.length, scored: coinScored.length, correct: 0,
+        live_total: coins.filter(r => r.coin_flip.origin === 'live').length,
+        backfilled_total: coins.filter(r => r.coin_flip.origin === 'backfill').length,
         accuracy: coinScored.length ? 0 : null, pending: coins.length - coinScored.length, ties: 0,
         first_window_ms: coins.length ? Math.min(...coins.map(r => r.start_ms)) : null,
         paired_scored: paired.length, paired_coin_correct: 0, paired_codex_correct: paired.length,
@@ -183,7 +185,25 @@ async function assertCurrent(page) {
     assert.ok((await f.page.locator('#detail').innerText()).includes('The coin flip is locked and will be revealed'));
     assert.deepEqual(f.errors, []);
     await f.page.close();
-    console.log('Passed: cache recovery, overdue model/coin results, no stale rollback, latest-view navigation, rate-limit backoff, network fallback, per-asset baseline comparisons, hidden future draws, historical gaps and mobile layout.');
+
+    // Retrospective draws count cumulatively while retaining visible provenance.
+    const backfilled = [...rows(boundary), ...rows(boundary - 900000, true)];
+    for (const row of backfilled.filter(r => r.status === 'settled')) {
+      row.coin_flip.origin = 'backfill'; row.coin_flip.created_ms = clock;
+    }
+    const g = await scenario(browser, {branch: snapshot(backfilled, boundary + 15000)});
+    assert.equal(await g.page.locator('#coin-score').innerText(), '0 / 1');
+    assert.ok((await g.page.locator('#coin-start').innerText()).includes('Live draws 1 · Backfilled draws 1'));
+    assert.equal(await g.page.locator('#history tr').last().locator('td').nth(9).innerText(), 'Incorrect · Backfilled');
+    await g.page.locator('#history button').last().click();
+    const detail = await g.page.locator('#detail').innerText();
+    assert.ok(detail.includes('Backfilled at'));
+    assert.ok(detail.includes('Historical simulation'));
+    assert.ok(!detail.includes('Locked at'));
+    assert.equal(await g.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.deepEqual(g.errors, []);
+    await g.page.close();
+    console.log('Passed: cache recovery, overdue model/coin results, no stale rollback, latest-view navigation, rate-limit backoff, network fallback, per-asset baseline comparisons, hidden future draws, backfill provenance and mobile layout.');
   } finally {
     await browser.close();
   }
