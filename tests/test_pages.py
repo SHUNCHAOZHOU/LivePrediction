@@ -1,4 +1,5 @@
 import base64
+import hashlib
 import json
 import tempfile
 import unittest
@@ -68,6 +69,41 @@ class PublicPagesTests(unittest.TestCase):
         self.assertTrue((output / ".nojekyll").exists())
         with self.assertRaises(ValueError):
             export_site(output, "http://127.0.0.1:8765/api/predictions")
+
+    def test_english_translation_preserves_original_and_unreleased_answers(self):
+        self.store.create("localized", START, "https://data-api.binance.vision", "test", "v1")
+        with patch("liveprediction.store.now_ms", return_value=START - 10_000):
+            self.store.prepare("localized", FORECAST, START, {}, 1)
+        original = self.store.all_rows()[0]["forecast_json"]
+        fingerprint = hashlib.sha256(original.encode()).hexdigest()
+        translation = {
+            "summary": "English summary", "counterargument": "English counterargument",
+            "news_summary": "English news check",
+            "evidence": {FORECAST["sources"][0]["url"]: "English source evidence"},
+            "direction": "down", "probability_up": 0.1,
+        }
+        with patch("liveprediction.public.TRANSLATIONS", {fingerprint: translation}):
+            hidden = public_snapshot(self.store)["predictions"][0]
+            self.assertIsNone(hidden["forecast"])
+            self.assertFalse(hidden["translated"])
+            with patch("liveprediction.store.now_ms", return_value=START):
+                self.store.activate_ready()
+            published = public_snapshot(self.store)["predictions"][0]
+            self.assertTrue(published["translated"])
+            translated = published["forecast"]
+            self.assertEqual(translated["summary"], "English summary")
+            self.assertEqual(translated["counterargument"], "English counterargument")
+            self.assertEqual(translated["news"]["summary"], "English news check")
+            self.assertEqual(translated["sources"][0]["evidence"], "English source evidence")
+            for field in ("direction", "probability_up"):
+                self.assertEqual(translated[field], FORECAST[field])
+            self.assertEqual(translated["news"]["status"], FORECAST["news"]["status"])
+            self.assertEqual(translated["sources"][0]["url"], FORECAST["sources"][0]["url"])
+            self.assertEqual(self.store.all_rows()[0]["forecast_json"], original)
+        with patch("liveprediction.public.TRANSLATIONS", {"wrong-fingerprint": translation}):
+            unchanged = public_snapshot(self.store)["predictions"][0]
+            self.assertFalse(unchanged["translated"])
+            self.assertEqual(unchanged["forecast"], FORECAST)
 
 
 if __name__ == "__main__":

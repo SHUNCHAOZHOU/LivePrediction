@@ -34,7 +34,7 @@ PROMPT = f"""你是一个加密货币短期方向预测研究员。现在的 UTC
 每轮必须使用实时 web search 工具搜索近期 __ASSET__ 新闻、交易所公告或相关宏观事件，
 至少执行一次实际搜索；有相关新闻时打开原文核查事件时间和发布时间。
 优先检查最近一小时的信息，必要时扩展到最近 24 小时；旧新闻不能当成新事件。
-news.status 为 found、none_found 或 unavailable，news.summary 用中文说明搜索结果和时效。
+news.status 为 found、none_found 或 unavailable，news.summary 用英文说明搜索结果和时效。
 找到相关新闻时至少列出一条 kind=news 的真实来源；未找到相关新消息或访问失败时如实说明。
 不要为了凑新闻编造事件，也不要用技术行情页面冒充新闻。
 区分事件发生时间、文章发布时间和你实际获取的时间。搜索结果可能过时，不可假装实时。
@@ -44,8 +44,9 @@ news.status 为 found、none_found 或 unavailable，news.summary 用中文说�
 
 仅按给定 JSON schema 返回最终预测：
 direction 为 up 或 down，probability_up 为 0 到 1 的上涨概率；>=0.5 时 direction 必须为 up。
-summary 是简短中文判断依据，counterargument 是主要反向证据，不能要求或输出隐含思考过程。
-sources 列出实际使用的 HTTP(S) 数据/网页 URL、kind（market 或 news）和简短事实摘要 evidence。
+summary 是简短英文判断依据，counterargument 是英文主要反向证据，不能要求或输出隐含思考过程。
+sources 列出实际使用的 HTTP(S) 数据/网页 URL、kind（market 或 news）和简短英文事实摘要 evidence。
+Write every user-facing text field in English: summary, counterargument, news.summary, and each sources[].evidence. Keep URLs unchanged.
 """
 PROMPT_VERSION = hashlib.sha256(PROMPT.encode()).hexdigest()[:12]
 SCHEMA = {

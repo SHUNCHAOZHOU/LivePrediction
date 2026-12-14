@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta name="prediction-data-url" content="https://raw.githubusercontent.com/SHUNCHAOZHOU/LivePrediction/live-data/snapshot.json">
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -51,42 +51,43 @@
   </style>
 </head>
 <body><main>
-  <header><div><div class="eyebrow">LIVE PREDICTION / 15 MIN</div><h1>让预测接受时间检验。</h1><p>BTC · ETH · SOL · DOGE / USDT 现货<br>每小时 00、15、30、45 分发布，预测接下来 15 分钟。四币独立调研、分别核验。</p></div><span class="badge" id="connection">正在连接</span></header>
-  <section class="cards" aria-label="选择币种，查看独立准确率">
-    <button class="card" data-symbol="BTCUSDT" aria-pressed="true"><div class="asset-name">BTC <span>比特币</span></div><div class="label">15 分钟方向准确率</div><div class="value" id="accuracy-BTCUSDT">—</div><div class="sub" id="sample-BTCUSDT">等待核验样本</div></button>
-    <button class="card" data-symbol="ETHUSDT" aria-pressed="false"><div class="asset-name">ETH <span>以太坊</span></div><div class="label">15 分钟方向准确率</div><div class="value" id="accuracy-ETHUSDT">—</div><div class="sub" id="sample-ETHUSDT">等待核验样本</div></button>
-    <button class="card" data-symbol="SOLUSDT" aria-pressed="false"><div class="asset-name">SOL <span>Solana</span></div><div class="label">15 分钟方向准确率</div><div class="value" id="accuracy-SOLUSDT">—</div><div class="sub" id="sample-SOLUSDT">等待核验样本</div></button>
-    <button class="card" data-symbol="DOGEUSDT" aria-pressed="false"><div class="asset-name">DOGE <span>狗狗币</span></div><div class="label">15 分钟方向准确率</div><div class="value" id="accuracy-DOGEUSDT">—</div><div class="sub" id="sample-DOGEUSDT">等待核验样本</div></button>
+  <header><div><div class="eyebrow">LIVE PREDICTION / 15 MIN</div><h1>Predictions, tested by time.</h1><p>BTC · ETH · SOL · DOGE / USDT spot markets<br>Forecasts at :00, :15, :30 and :45 for the next 15 minutes. Each asset is researched and scored independently.</p></div><span class="badge" id="connection">Connecting…</span></header>
+  <section class="cards" aria-label="Select an asset to view its accuracy">
+    <button class="card" data-symbol="BTCUSDT" aria-pressed="true"><div class="asset-name">BTC <span>Bitcoin</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-BTCUSDT">—</div><div class="sub" id="sample-BTCUSDT">Awaiting scored predictions</div></button>
+    <button class="card" data-symbol="ETHUSDT" aria-pressed="false"><div class="asset-name">ETH <span>Ethereum</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-ETHUSDT">—</div><div class="sub" id="sample-ETHUSDT">Awaiting scored predictions</div></button>
+    <button class="card" data-symbol="SOLUSDT" aria-pressed="false"><div class="asset-name">SOL <span>Solana</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-SOLUSDT">—</div><div class="sub" id="sample-SOLUSDT">Awaiting scored predictions</div></button>
+    <button class="card" data-symbol="DOGEUSDT" aria-pressed="false"><div class="asset-name">DOGE <span>Dogecoin</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-DOGEUSDT">—</div><div class="sub" id="sample-DOGEUSDT">Awaiting scored predictions</div></button>
   </section>
-  <section class="panel"><h2 id="metrics-title">BTC · 15 分钟统计</h2><div class="metrics"><span>有效判分 <strong id="scored">0</strong></span><span>始终猜涨对照 <strong id="baseline">—</strong></span><span>Brier 概率误差 <strong id="brier">—</strong></span><span id="interval">等待核验样本</span></div><p class="sub" id="counts">—</p><div class="sub">点击上方币种切换记录与依据。准确率分别累计，只统计 15 分钟窗口。</div></section>
-  <section class="panel"><h2 id="detail-title">最近一次预测</h2><div id="detail" class="empty">尚无预测。启动研究任务后，结果会显示在这里。</div></section>
-  <section class="panel"><h2 id="history-title">BTC · 15 分钟预测记录</h2><div class="scroll"><table><thead><tr><th>开始时间 · 上海</th><th>核验时间 · 上海</th><th>方向</th><th>上涨概率</th><th>起始价</th><th>结束价</th><th>实际涨跌</th><th>结果</th><th>依据</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">该币种暂无此窗口的记录</p></section>
-  <footer>提前 3 分钟分别调研行情和新闻，窗口开始前锁定答案，逾期记为失败。按币安两端对应时刻的 1 秒 K 线开盘价核验。持平单列，不计入方向准确率与 Brier；失败也不计入准确率。Wilson 95% 区间未校正时间相关性；Brier 越小越好，恒定 50% 的得分为 0.25。<span id="refresh-note">页面每秒刷新。</span></footer>
+  <section class="panel"><h2 id="metrics-title">BTC · 15-minute statistics</h2><div class="metrics"><span>Scored predictions <strong id="scored">0</strong></span><span>Always-up baseline <strong id="baseline">—</strong></span><span>Brier score <strong id="brier">—</strong></span><span id="interval">Awaiting scored predictions</span></div><p class="sub" id="counts">—</p><div class="sub">Select an asset above to see its history and evidence. Accuracy is calculated separately for each asset using 15-minute windows.</div></section>
+  <section class="panel"><h2 id="detail-title">Latest forecast</h2><div id="detail" class="empty">No forecasts yet. Results will appear when research begins.</div></section>
+  <section class="panel"><h2 id="history-title">BTC · 15-minute forecast history</h2><div class="scroll"><table><thead><tr><th>Start · UTC+8</th><th>Verify at · UTC+8</th><th>Direction</th><th>P(up)</th><th>Start price</th><th>End price</th><th>Price change</th><th>Result</th><th>Evidence</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">No 15-minute forecasts for this asset yet.</p></section>
+  <footer>Research begins 3 minutes before each window, and forecasts are locked before it starts. Late submissions are marked as failed. Outcomes use Binance 1-second candle opening prices at both boundaries. Flat outcomes are excluded from accuracy and Brier scores; failed forecasts are excluded from accuracy. Wilson 95% intervals do not adjust for correlation over time. Lower Brier scores are better; a constant 50% forecast scores 0.25. Table and status times use Asia/Shanghai (UTC+8); source timestamps retain their stated time zones. <span id="refresh-note">The page refreshes every second.</span></footer>
 </main><script>
 const $ = id => document.getElementById(id);
 const symbols = ['BTCUSDT','ETHUSDT','SOLUSDT','DOGEUSDT'];
 const dataUrl = document.querySelector('meta[name="prediction-data-url"]')?.content;
-if(dataUrl)$('refresh-note').textContent='数据由后台同步至 GitHub，页面每 15 秒检查更新；网络缓存可能导致显示延迟，核验窗口以记录时间为准。';
+if(dataUrl)$('refresh-note').textContent='The page checks GitHub for updates every 15 seconds. Network caching may delay display; each recorded forecast window remains fixed.';
 const pct = v => v == null ? '—' : (v*100).toFixed(1)+'%';
 const price = v => v == null ? '—' : Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8});
-const date = v => v == null ? '—' : new Date(v).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',hour12:false});
+const date = v => v == null ? '—' : new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Shanghai',year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const coin = symbol => symbol.replace(/USDT$/,'');
-const resultLabel = row => row.status==='settled'?(row.correct==null?'持平':row.correct?'正确':'错误'):({researching:'调研中',ready:'待生效',pending:'待核验',failed:'失败'}[row.status]||'—');
+const resultLabel = row => row.status==='settled'?(row.correct==null?'Flat':row.correct?'Correct':'Incorrect'):({researching:'Researching',ready:'Scheduled',pending:'Awaiting result',failed:'Failed'}[row.status]||'—');
 let selectedId = null, selectedSymbol = 'BTCUSDT', snapshot = null, refreshing = false;
 function showDetail(row){
-  $('detail-title').textContent=coin(row.symbol)+' · 预测依据 · '+date(row.start_ms);
+  $('detail-title').textContent=coin(row.symbol)+' · Forecast evidence · '+date(row.start_ms);
   const box=$('detail');box.className='';box.replaceChildren();
   const add=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;box.append(el);return el;};
-  add('p','窗口：'+date(row.start_ms)+' → '+date(row.due_ms)+' · '+resultLabel(row));
-  if(!row.forecast){add('p',row.error || (row.status==='ready'?'预测已锁定，将在窗口起点生效并展示。':'Codex 正在查询行情和新闻。'));return;}
+  add('p','Window: '+date(row.start_ms)+' → '+date(row.due_ms)+' · '+resultLabel(row));
+  if(!row.forecast){add('p',row.error || (row.status==='ready'?'This forecast is locked and will be revealed when its window begins.':'Codex is researching market data and news.'));return;}
+  if(row.translated)add('p','English translation of the original forecast.');
   const f=row.forecast;
-  add('div',(f.direction==='up'?'看涨':'看跌')+' · 上涨概率 '+pct(f.probability_up), 'latest '+f.direction);
-  if(row.status==='settled')add('p','核验价格：'+price(row.start_price)+' → '+price(row.end_price)+' USDT · 完成于 '+date(row.settled_ms));
-  add('p',f.summary);add('p','反向证据：'+f.counterargument);
-  if(f.news)add('p','新闻检查：'+f.news.summary);
-  if(row.error)add('p','核验待重试：'+row.error);
+  add('div',(f.direction==='up'?'Up forecast':'Down forecast')+' · P(up) '+pct(f.probability_up), 'latest '+f.direction);
+  if(row.status==='settled')add('p','Reference prices: '+price(row.start_price)+' → '+price(row.end_price)+' USDT · Verified at '+date(row.settled_ms));
+  add('p',f.summary);add('p','Counterargument: '+f.counterargument);
+  if(f.news)add('p','News check: '+f.news.summary);
+  if(row.error)add('p','Verification will retry: '+row.error);
   const ul=add('ul','','sources');
-  for(const source of f.sources){const li=document.createElement('li'), a=document.createElement('a');a.href=source.url;a.textContent=(source.kind==='news'?'[新闻] ':'[行情] ')+source.evidence;a.target='_blank';a.rel='noopener noreferrer';li.append(a);ul.append(li);}
+  for(const source of f.sources){const li=document.createElement('li'), a=document.createElement('a');a.href=source.url;a.textContent=(source.kind==='news'?'[News] ':'[Market] ')+source.evidence;a.target='_blank';a.rel='noopener noreferrer';li.append(a);ul.append(li);}
 }
 function render(){
   if(!snapshot)return;
@@ -94,25 +95,25 @@ function render(){
   for(const symbol of symbols){
     const s=stats.by_symbol[symbol];
     $('accuracy-'+symbol).textContent=pct(s.accuracy);
-    $('sample-'+symbol).textContent=`正确 ${s.correct} / 有效判分 ${s.scored} · 待完成 ${s.pending}`;
+    $('sample-'+symbol).textContent=`Correct ${s.correct} / Scored ${s.scored} · Pending ${s.pending}`;
   }
   const s=stats.by_symbol[selectedSymbol];
-  $('metrics-title').textContent=coin(selectedSymbol)+' · 15 分钟统计';
+  $('metrics-title').textContent=coin(selectedSymbol)+' · 15-minute statistics';
   $('scored').textContent=s.scored;$('baseline').textContent=pct(s.always_up_accuracy);$('brier').textContent=s.brier_score==null?'—':s.brier_score.toFixed(3);
-  $('interval').textContent=s.wilson_95?'95% 区间 '+s.wilson_95.map(pct).join(' – '):'等待核验样本';
-  $('counts').textContent=`待完成 ${s.pending} · 持平 ${s.ties} · 失败 ${s.failed} · 已尝试 ${s.total}`;
+  $('interval').textContent=s.wilson_95?'95% CI '+s.wilson_95.map(pct).join(' – '):'Awaiting scored predictions';
+  $('counts').textContent=`Pending ${s.pending} · Flat ${s.ties} · Failed ${s.failed} · Attempted ${s.total}`;
   const rows=snapshot.predictions.filter(r=>r.symbol===selectedSymbol&&r.due_ms-r.start_ms===15*60000);
-  $('history-title').textContent=coin(selectedSymbol)+' · 15 分钟预测记录';
+  $('history-title').textContent=coin(selectedSymbol)+' · 15-minute forecast history';
   $('history').replaceChildren();$('empty-history').hidden=rows.length>0;
   for(const row of rows){
     const tr=document.createElement('tr'),f=row.forecast;
-    const values=[date(row.start_ms),date(row.due_ms),f?(f.direction==='up'?'涨':'跌'):'—',f?pct(f.probability_up):'—',price(row.start_price),price(row.end_price),row.return_pct==null?'—':row.return_pct.toFixed(4)+'%',resultLabel(row)];
+    const values=[date(row.start_ms),date(row.due_ms),f?(f.direction==='up'?'Up':'Down'):'—',f?pct(f.probability_up):'—',price(row.start_price),price(row.end_price),row.return_pct==null?'—':row.return_pct.toFixed(4)+'%',resultLabel(row)];
     values.forEach((value,index)=>{const td=document.createElement('td');td.textContent=value;if(index===2&&f)td.className=f.direction;tr.append(td);});
-    const td=document.createElement('td'),button=document.createElement('button');button.textContent='查看';button.onclick=()=>{selectedId=row.id;showDetail(row);};td.append(button);tr.append(td);$('history').append(tr);
+    const td=document.createElement('td'),button=document.createElement('button');button.textContent='View';button.onclick=()=>{selectedId=row.id;showDetail(row);};td.append(button);tr.append(td);$('history').append(tr);
   }
   const selected=rows.find(r=>r.id===selectedId)||rows[0];
   if(selected)showDetail(selected);
-  else{$('detail-title').textContent=coin(selectedSymbol)+' · 最近一次预测';$('detail').className='empty';$('detail').textContent='该币种暂无此窗口的记录。';}
+  else{$('detail-title').textContent=coin(selectedSymbol)+' · Latest forecast';$('detail').className='empty';$('detail').textContent='No 15-minute forecasts for this asset yet.';}
 }
 for(const card of document.querySelectorAll('[data-symbol]'))card.onclick=()=>{
   selectedSymbol=card.dataset.symbol;selectedId=null;
@@ -133,12 +134,12 @@ async function refresh(){
       if(!a.ok||!b.ok)throw new Error('HTTP error');
       const [stats,rows]=await Promise.all([a.json(),b.json()]);next={stats,predictions:rows,generated_at_ms:Date.now()};
     }
-    if(next.stats.horizon_minutes!==15||!symbols.every(s=>next.stats.by_symbol?.[s])){$('connection').textContent='新版数据同步中，稍后自动更新';return;}
+    if(next.stats.horizon_minutes!==15||!symbols.every(s=>next.stats.by_symbol?.[s])){$('connection').textContent='Updated data is syncing. Retrying shortly…';return;}
     if(!snapshot||next.generated_at_ms>=snapshot.generated_at_ms)snapshot=next;
     render();
     const updatedAt=snapshot.generated_at_ms;
-    $('connection').textContent=(Date.now()-updatedAt>900000?'数据更新延迟 · ':'数据更新于 · ')+date(updatedAt);
-  }catch(error){$('connection').textContent='连接中断，稍后重试';}
+    $('connection').textContent=(Date.now()-updatedAt>900000?'Data delayed · ':'Updated · ')+date(updatedAt);
+  }catch(error){$('connection').textContent='Connection lost. Retrying…';}
   finally{refreshing=false;}
 }
 refresh();setInterval(refresh,dataUrl?15000:1000);

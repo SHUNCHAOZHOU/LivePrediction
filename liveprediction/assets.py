@@ -1,10 +1,10 @@
 """The independent Binance spot markets researched each quarter hour."""
 
 ASSETS = {
-    "BTCUSDT": "比特币 BTC",
-    "ETHUSDT": "以太坊 ETH",
+    "BTCUSDT": "Bitcoin BTC",
+    "ETHUSDT": "Ethereum ETH",
     "SOLUSDT": "Solana SOL",
-    "DOGEUSDT": "狗狗币 Dogecoin DOGE",
+    "DOGEUSDT": "Dogecoin DOGE",
 }
 SYMBOLS = tuple(ASSETS)
 
