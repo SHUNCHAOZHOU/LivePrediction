@@ -19,6 +19,9 @@
     .eyebrow {display:flex;align-items:center;gap:10px;color:var(--accent);font-size:11px;letter-spacing:2.2px;font-weight:650}
     .eyebrow::before {content:"";display:block;width:17px;height:17px;border:1px solid #ba7859;border-radius:4px;background:#ecd7c4;box-shadow:inset 0 0 0 4px var(--bg);transform:rotate(-8deg)}
     .badge {flex-shrink:0;margin-top:3px;border:1px solid var(--border);border-radius:7px;background:#faf6ef;padding:7px 12px;color:var(--muted);font-size:11px;box-shadow:0 1px 0 #fff8;font-variant-numeric:tabular-nums}
+    .connection-tools {display:flex;flex-direction:column;align-items:flex-end;gap:9px;max-width:300px}
+    .connection-tools .badge {white-space:normal}.refresh-button {border:1px solid var(--border);border-radius:6px;padding:6px 11px;background:var(--panel);font-size:12px}
+    .refresh-button:disabled {cursor:wait;opacity:.6}.detail-heading {display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}.detail-heading button {font-size:12px;margin-bottom:16px}
     .cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:28px 0 20px}
     .card,.panel {background:var(--panel);border:1px solid var(--border);border-radius:12px;box-shadow:0 2px 4px #55412405}
     .card {position:relative;padding:23px 20px 21px;text-align:left;color:inherit;transition:background .15s,border-color .15s,transform .15s,box-shadow .15s}
@@ -45,13 +48,13 @@
     button {background:none;border:0;color:var(--accent);cursor:pointer;padding:0;font:inherit}td button {font-size:12px;border-bottom:1px solid #ceb09a;line-height:1.65}td button:hover {color:#77402c;border-color:#77402c}
     button:focus-visible,a:focus-visible {outline:2px solid var(--accent);outline-offset:4px}
     footer {color:var(--muted);font-size:11px;line-height:1.9;padding:20px 2px 0;border-top:1px solid var(--border);margin-top:30px}
-    @media(max-width:980px){header{flex-direction:column;gap:20px}.badge{margin-top:0}.card{padding:20px 16px}.value{font-size:35px}}
+    @media(max-width:980px){header{flex-direction:column;gap:20px}.badge{margin-top:0}.connection-tools{align-items:flex-start}.card{padding:20px 16px}.value{font-size:35px}}
     @media(max-width:760px){main{padding:30px 16px}header{padding-bottom:24px}h1{font-size:30px;letter-spacing:0}header p{font-size:13px}.cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;margin-top:22px}.card{padding:18px 15px}.asset-name{font-size:15px;gap:6px}.value{font-size:35px}.panel{padding:21px 18px}.metrics{gap:10px 20px}h2{font-size:18px}.sub{font-size:11px}footer{font-size:11px}}
     @media(prefers-reduced-motion:reduce){.card{transition:none}.card:hover{transform:none}}
   </style>
 </head>
 <body><main>
-  <header><div><div class="eyebrow">LIVE PREDICTION / 15 MIN</div><h1>Predictions, tested by time.</h1><p>BTC · ETH · SOL · DOGE / USDT spot markets<br>Forecasts at :00, :15, :30 and :45 for the next 15 minutes. Each asset is researched and scored independently.</p></div><span class="badge" id="connection">Connecting…</span></header>
+  <header><div><div class="eyebrow">LIVE PREDICTION / 15 MIN</div><h1>Predictions, tested by time.</h1><p>BTC · ETH · SOL · DOGE / USDT spot markets<br>Forecasts at :00, :15, :30 and :45 for the next 15 minutes. Each asset is researched and scored independently.</p></div><div class="connection-tools"><span class="badge" id="connection" role="status">Connecting…</span><button class="refresh-button" id="refresh-data">Refresh data</button></div></header>
   <section class="cards" aria-label="Select an asset to view its accuracy">
     <button class="card" data-symbol="BTCUSDT" aria-pressed="true"><div class="asset-name">BTC <span>Bitcoin</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-BTCUSDT">—</div><div class="sub" id="sample-BTCUSDT">Awaiting scored predictions</div></button>
     <button class="card" data-symbol="ETHUSDT" aria-pressed="false"><div class="asset-name">ETH <span>Ethereum</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-ETHUSDT">—</div><div class="sub" id="sample-ETHUSDT">Awaiting scored predictions</div></button>
@@ -59,21 +62,25 @@
     <button class="card" data-symbol="DOGEUSDT" aria-pressed="false"><div class="asset-name">DOGE <span>Dogecoin</span></div><div class="label">15-minute accuracy</div><div class="value" id="accuracy-DOGEUSDT">—</div><div class="sub" id="sample-DOGEUSDT">Awaiting scored predictions</div></button>
   </section>
   <section class="panel"><h2 id="metrics-title">BTC · 15-minute statistics</h2><div class="metrics"><span>Scored predictions <strong id="scored">0</strong></span><span>Always-up baseline <strong id="baseline">—</strong></span><span>Brier score <strong id="brier">—</strong></span><span id="interval">Awaiting scored predictions</span></div><p class="sub" id="counts">—</p><div class="sub">Select an asset above to see its history and evidence. Accuracy is calculated separately for each asset using 15-minute windows.</div></section>
-  <section class="panel"><h2 id="detail-title">Latest forecast</h2><div id="detail" class="empty">No forecasts yet. Results will appear when research begins.</div></section>
+  <section class="panel"><div class="detail-heading"><h2 id="detail-title">Latest forecast</h2><button id="show-latest" hidden>Show latest forecast</button></div><div id="detail" class="empty">No forecasts yet. Results will appear when research begins.</div></section>
   <section class="panel"><h2 id="history-title">BTC · 15-minute forecast history</h2><div class="scroll"><table><thead><tr><th>Start · UTC+8</th><th>Verify at · UTC+8</th><th>Direction</th><th>P(up)</th><th>Start price</th><th>End price</th><th>Price change</th><th>Result</th><th>Evidence</th></tr></thead><tbody id="history"></tbody></table></div><p id="empty-history" class="empty">No 15-minute forecasts for this asset yet.</p></section>
   <footer>Research begins 3 minutes before each window, and forecasts are locked before it starts. Late submissions are marked as failed. Outcomes use Binance 1-second candle opening prices at both boundaries. Flat outcomes are excluded from accuracy and Brier scores; failed forecasts are excluded from accuracy. Wilson 95% intervals do not adjust for correlation over time. Lower Brier scores are better; a constant 50% forecast scores 0.25. Table and status times use Asia/Shanghai (UTC+8); source timestamps retain their stated time zones. <span id="refresh-note">The page refreshes every second.</span></footer>
 </main><script>
 const $ = id => document.getElementById(id);
 const symbols = ['BTCUSDT','ETHUSDT','SOLUSDT','DOGEUSDT'];
 const dataUrl = document.querySelector('meta[name="prediction-data-url"]')?.content;
-if(dataUrl)$('refresh-note').textContent='The page checks GitHub for updates every 15 seconds. Network caching may delay display; each recorded forecast window remains fixed.';
+if(dataUrl)$('refresh-note').textContent='The page checks for updates every 15 seconds and rechecks the published version if an expected window is missing. Use Refresh data to check again.';
 const pct = v => v == null ? '—' : (v*100).toFixed(1)+'%';
 const price = v => v == null ? '—' : Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:8});
 const date = v => v == null ? '—' : new Date(v).toLocaleString('en-GB',{timeZone:'Asia/Shanghai',year:'numeric',month:'short',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
 const coin = symbol => symbol.replace(/USDT$/,'');
 const resultLabel = row => row.status==='settled'?(row.correct==null?'Flat':row.correct?'Correct':'Incorrect'):({researching:'Researching',ready:'Scheduled',pending:'Awaiting result',failed:'Failed'}[row.status]||'—');
 let selectedId = null, selectedSymbol = 'BTCUSDT', snapshot = null, refreshing = false;
+let nextRevisionCheck = 0;
+const githubSource = dataUrl?.match(/^https:\/\/raw\.githubusercontent\.com\/([\w.-]+)\/([\w.-]+)\/live-data\/snapshot\.json$/);
+const windowRows = () => snapshot.predictions.filter(r=>r.symbol===selectedSymbol&&r.due_ms-r.start_ms===15*60000);
 function showDetail(row){
+  $('show-latest').hidden=row.id===windowRows()[0]?.id;
   $('detail-title').textContent=coin(row.symbol)+' · Forecast evidence · '+date(row.start_ms);
   const box=$('detail');box.className='';box.replaceChildren();
   const add=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;box.append(el);return el;};
@@ -102,7 +109,7 @@ function render(){
   $('scored').textContent=s.scored;$('baseline').textContent=pct(s.always_up_accuracy);$('brier').textContent=s.brier_score==null?'—':s.brier_score.toFixed(3);
   $('interval').textContent=s.wilson_95?'95% CI '+s.wilson_95.map(pct).join(' – '):'Awaiting scored predictions';
   $('counts').textContent=`Pending ${s.pending} · Flat ${s.ties} · Failed ${s.failed} · Attempted ${s.total}`;
-  const rows=snapshot.predictions.filter(r=>r.symbol===selectedSymbol&&r.due_ms-r.start_ms===15*60000);
+  const rows=windowRows();
   $('history-title').textContent=coin(selectedSymbol)+' · 15-minute forecast history';
   $('history').replaceChildren();$('empty-history').hidden=rows.length>0;
   for(const row of rows){
@@ -113,35 +120,88 @@ function render(){
   }
   const selected=rows.find(r=>r.id===selectedId)||rows[0];
   if(selected)showDetail(selected);
-  else{$('detail-title').textContent=coin(selectedSymbol)+' · Latest forecast';$('detail').className='empty';$('detail').textContent='No 15-minute forecasts for this asset yet.';}
+  else{$('show-latest').hidden=true;$('detail-title').textContent=coin(selectedSymbol)+' · Latest forecast';$('detail').className='empty';$('detail').textContent='No 15-minute forecasts for this asset yet.';}
 }
 for(const card of document.querySelectorAll('[data-symbol]'))card.onclick=()=>{
   selectedSymbol=card.dataset.symbol;selectedId=null;
   for(const item of document.querySelectorAll('[data-symbol]'))item.setAttribute('aria-pressed',String(item.dataset.symbol===selectedSymbol));
   render();
 };
-async function refresh(){
+$('show-latest').onclick=()=>{selectedId=null;render();};
+$('refresh-data').onclick=()=>{selectedId=null;refresh(true);};
+function validSnapshot(value){
+  return value?.stats?.horizon_minutes===15&&symbols.every(s=>value.stats.by_symbol?.[s])&&Array.isArray(value.predictions)&&Number.isFinite(value.generated_at_ms);
+}
+function newerSnapshot(a,b){
+  if(!validSnapshot(b))return a;
+  return !a||b.generated_at_ms>=a.generated_at_ms?b:a;
+}
+function needsLatest(value,now=Date.now()){
+  if(!value)return true;
+  const boundary=Math.floor(now/900000)*900000;
+  // Allow for the publisher's interval and the closing reference-price candle.
+  if(now>=boundary+45000&&symbols.some(symbol=>!value.predictions.some(r=>
+    r.symbol===symbol&&r.start_ms===boundary&&r.due_ms-r.start_ms===900000&&
+    (r.status==='failed'||(r.issued_ms!=null&&r.forecast)))))return true;
+  return now-value.generated_at_ms>360000||value.predictions.some(r=>r.status==='pending'&&r.due_ms-r.start_ms===900000&&now>=r.due_ms+45000);
+}
+async function fetchJson(url){
+  const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw new Error('HTTP error');
+  return response.json();
+}
+async function latestRevisionSnapshot(){
+  if(!githubSource||Date.now()<nextRevisionCheck)return null;
+  // Public GitHub metadata has an anonymous rate limit. Never embed credentials.
+  nextRevisionCheck=Date.now()+120000;
+  const [,owner,repo]=githubSource;
+  const response=await fetch(`https://api.github.com/repos/${owner}/${repo}/git/ref/heads/live-data?v=${Date.now()}`,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+  if(!response.ok){
+    const reset=Number(response.headers.get('x-ratelimit-reset'))*1000;
+    if(Number.isFinite(reset))nextRevisionCheck=Math.max(nextRevisionCheck,reset+1000);
+    throw new Error('Version check unavailable');
+  }
+  const reference=await response.json(),sha=reference.object?.sha;
+  if(!/^[a-f0-9]{40}$/.test(sha||''))throw new Error('Invalid version');
+  // A commit-specific URL cannot return an older version of the mutable branch.
+  return fetchJson(`https://raw.githubusercontent.com/${owner}/${repo}/${sha}/snapshot.json`);
+}
+async function publicSnapshot(force){
+  let candidate=snapshot,received=false;
+  try{
+    const next=await fetchJson(dataUrl+'?v='+Date.now());
+    if(validSnapshot(next)){candidate=newerSnapshot(candidate,next);received=true;}
+  }catch(error){}
+  if(force||!received||needsLatest(candidate)){
+    try{
+      const next=await latestRevisionSnapshot();
+      if(validSnapshot(next)){candidate=newerSnapshot(candidate,next);received=true;}
+    }catch(error){}
+  }
+  if(!candidate||!received)throw new Error('No prediction data available');
+  return candidate;
+}
+async function refresh(force=false){
   if(refreshing)return;
   refreshing=true;
+  $('refresh-data').disabled=true;$('refresh-data').textContent='Refreshing…';
   try{
     let next;
     if(dataUrl){
-      const response=await fetch(dataUrl+'?v='+Math.floor(Date.now()/30000),{cache:'no-store',signal:AbortSignal.timeout(20000)});
-      if(!response.ok)throw new Error('HTTP error');
-      next=await response.json();
+      next=await publicSnapshot(force);
     }else{
       const [a,b]=await Promise.all([fetch('/api/stats',{signal:AbortSignal.timeout(10000)}),fetch('/api/predictions?limit=500',{signal:AbortSignal.timeout(10000)})]);
       if(!a.ok||!b.ok)throw new Error('HTTP error');
       const [stats,rows]=await Promise.all([a.json(),b.json()]);next={stats,predictions:rows,generated_at_ms:Date.now()};
     }
-    if(next.stats.horizon_minutes!==15||!symbols.every(s=>next.stats.by_symbol?.[s])){$('connection').textContent='Updated data is syncing. Retrying shortly…';return;}
-    if(!snapshot||next.generated_at_ms>=snapshot.generated_at_ms)snapshot=next;
+    if(!validSnapshot(next)){$('connection').textContent='Updated data is syncing. Retrying shortly…';return;}
+    snapshot=newerSnapshot(snapshot,next);
     render();
     const updatedAt=snapshot.generated_at_ms;
-    $('connection').textContent=(Date.now()-updatedAt>900000?'Data delayed · ':'Updated · ')+date(updatedAt);
+    $('connection').textContent=(needsLatest(snapshot)?'Waiting for latest data · As of ':'Updated · ')+date(updatedAt);
   }catch(error){$('connection').textContent='Connection lost. Retrying…';}
-  finally{refreshing=false;}
+  finally{refreshing=false;$('refresh-data').disabled=false;$('refresh-data').textContent='Refresh data';}
 }
 refresh();setInterval(refresh,dataUrl?15000:1000);
-document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh(true);});
 </script></body></html>

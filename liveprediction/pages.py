@@ -91,7 +91,7 @@ class PagesPublisher:
                     self.sync()
                 except Exception as exc:
                     LOG.error("Snapshot sync will retry: %s", exc)
-                stop.wait(30)
+                stop.wait(10)
 
 
 def main():

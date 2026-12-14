@@ -32,6 +32,8 @@ python3 -m liveprediction stats
 python3 -m unittest discover -s tests -v
 ```
 
+浏览器刷新回归检查位于 `tests/dashboard_refresh.cjs`，需要 Playwright 和 Chromium；安装到 `.tools/browser` 后可运行 `NODE_PATH=.tools/browser/node_modules node tests/dashboard_refresh.cjs`。覆盖旧快照恢复、缺失窗口、到期结果、接口限流、断网回退及回到最新记录。
+
 支持 `--data-dir`、`--binance-url`、`--model`、`--codex-bin`、`--timeout` 全局参数，放在子命令前。例如 `python3 -m liveprediction --timeout 240 once`。对应环境变量为 `LIVEPREDICTION_DATA_DIR`、`BINANCE_BASE_URL`、`CODEX_MODEL`、`CODEX_BIN`。模型优先级为 `--model`、`CODEX_MODEL`、项目默认值 `gpt-6.3-astra`，不再随个人 Codex 默认模型变化。每条历史记录保留实际使用的模型；比较不同模型效果时应按模型分组。
 
 默认行情源为币安官方公开数据域名 `https://data-api.binance.vision`，也支持 `https://api.binance.com`，不会自动改用其他交易所。
@@ -74,7 +76,7 @@ journalctl --user -u liveprediction -f
 
 ## GitHub Pages
 
-`main` 分支的 `docs/` 托管网页，`live-data` 分支的 `snapshot.json` 保存公开结果。数据更新不会反复重新构建 Pages 页面。后台每 30 秒检查变化，无变化时最多每 5 分钟同步一次时间戳；浏览器每 15 秒检查更新。GitHub 缓存可能带来额外延迟，页面显示实际数据同步时间；判分仍使用原定窗口。公开快照和页面最多展示最近 500 条记录，统计使用全部已保存样本。
+`main` 分支的 `docs/` 托管网页，`live-data` 分支的 `snapshot.json` 保存公开结果。数据更新不会反复重新构建 Pages 页面。后台每 10 秒检查变化，无变化时最多每 5 分钟同步一次时间戳；浏览器每 15 秒检查更新。GitHub 缓存可能带来额外延迟，页面显示实际数据同步时间；判分仍使用原定窗口。当前窗口超过 45 秒仍缺少预测或存在到期未核验的记录时，网页会查询公开的 GitHub 分支版本，再读取对应提交的快照，避免分支地址缓存回退。版本查询每个页面最多每两分钟一次，遇到接口限流时遵守重置时间并继续展示已有数据。Refresh data 可手动检查并回到最新预测，Show latest forecast 可退出历史详情查看。公开快照和页面最多展示最近 500 条记录，统计使用全部已保存样本。
 
 ```bash
 python3 -m liveprediction.pages export --output docs \
